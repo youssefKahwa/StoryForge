@@ -249,7 +249,8 @@ public class PackageStage implements StageWorker {
                 "chapters", json.writeValueAsString(edl.chapters().stream().map(Edl.EdlChapter::title).toList()),
                 "owner_notes", ownerNotes(files.overrides().packageNotes()),
                 "searches", research.searches().isEmpty() ? "(none)" : String.join("\n", research.searches()),
-                "competitors", research.competitors().isEmpty() ? "(none)" : competitorLines(research)),
+                "competitors", research.competitors().isEmpty() ? "(none)" : competitorLines(research),
+                "targets", String.join("\n", GrowthAdvisor.targets(research.searches(), research.name()))),
                 PackageDraft.class);
         String opening = opening(scenes);
         List<ScoredTitle> titles = TitleScorer.top(draft.titles(), brief.title(), TOP_TITLES, research.searches(),

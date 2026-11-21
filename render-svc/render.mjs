@@ -84,7 +84,7 @@ try {
       timeoutInMilliseconds: Number(process.env.RENDER_TIMEOUT_MS || 120000),
       onProgress: ({ progress }) => {
         const pct = Math.floor(progress * 100 * progressScale);
-        if (pct >= lastReported + 2) {
+        if (pct >= lastReported + 1) {
           lastReported = pct;
           console.log(`progress ${pct}%`);
         }
@@ -105,9 +105,11 @@ try {
     chromiumOptions,
     // Slow machines (laptop on battery) can need much longer than the 30 s default per frame.
     timeoutInMilliseconds: Number(process.env.RENDER_TIMEOUT_MS || 120000),
+    // Every 1%: the orchestrator's watchdog stops a render with no progress line for 10 minutes, and on battery a 5%
+    // step of a 10-minute video (900 frames) took longer than that, so a working render was killed (run 198).
     onProgress: ({ progress }) => {
       const pct = Math.floor(progress * 100);
-      if (pct >= lastReported + 5) {
+      if (pct >= lastReported + 1) {
         lastReported = pct;
         console.log(`progress ${pct}%`);
       }

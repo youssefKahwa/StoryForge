@@ -1,5 +1,5 @@
 ---
-version: 0.7.0
+version: 0.8.0
 tier: fast
 ---
 ## system
@@ -26,6 +26,9 @@ Using the searches and the competition (when given):
 - Learn from the titles marked "xN their channel's usual" above all: they beat their own channel, so their packaging
   worked (a promise, a reversal, a personal take). Never copy one; offer an angle they do not cover.
 - "hookLine" (the description's first line, shown above the fold) contains the main searched phrase.
+- The 3 target searches below must each appear word for word in at least one title or in the hookLine (the first
+  two description lines are YouTube's search snippet):
+{{targets}}
 - "tags": at most 15; the searched phrases that honestly describe the video first, then a few that tell it apart
   from other topics with the same name. Tags barely move views; never stuff them.
 

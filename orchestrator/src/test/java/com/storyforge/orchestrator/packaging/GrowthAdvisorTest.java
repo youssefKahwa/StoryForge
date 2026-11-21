@@ -65,6 +65,15 @@ class GrowthAdvisorTest {
     }
 
     @Test
+    void searchesWithAnotherIntentAreNeverTargets() {
+        // Run 198's suggestions, most typed first: a trailer or a reaction is not what an analysis video answers.
+        assertThat(GrowthAdvisor.targets(List.of("fight club", "fight club ending", "fight club trailer",
+                "fight club reaction", "fight club edit", "fight club explained", "fight club ending explained"),
+                "Fight Club"))
+                .containsExactly("fight club ending", "fight club explained", "fight club ending explained");
+    }
+
+    @Test
     void theWeekSpreadsTheShortsAroundTheVideo() {
         assertThat(GrowthAdvisor.plan(3)).extracting(GrowthReport.Step::day).containsExactly(1, 2, 3, 4, 6);
     }

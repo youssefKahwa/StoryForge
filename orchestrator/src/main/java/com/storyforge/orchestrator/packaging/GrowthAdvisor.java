@@ -102,10 +102,19 @@ public final class GrowthAdvisor {
                 plan(in.shorts()));
     }
 
+    /**
+     * Searches made with another intent than watching a story or an analysis (run 198 targeted "fight club trailer"
+     * and "fight club reaction"): never targets.
+     */
+    private static final java.util.regex.Pattern OFF_INTENT = java.util.regex.Pattern.compile(
+            "\\b(?:trailers?|reactions?|edits?|scenes?|songs?|soundtrack|ost|music|cast|clips?|full|behind|interview"
+                    + "|memes?|funny|4k|hd|game|quotes?|wallpaper|costume|shorts?)\\b");
+
     /** The 3 searches to be found for: the most typed phrases that name the subject, then the most typed others. */
-    static List<String> targets(List<String> searches, String name) {
+    public static List<String> targets(List<String> searches, String name) {
         String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
-        List<String> multi = searches.stream().filter(s -> s.split("\\s+").length >= 2).toList();
+        List<String> multi = searches.stream().filter(s -> s.split("\\s+").length >= 2)
+                .filter(s -> !OFF_INTENT.matcher(s).find()).toList();
         List<String> out = new ArrayList<>(multi.stream().filter(s -> !n.isBlank() && s.contains(n) && !s.equals(n))
                 .limit(TARGETS).toList());
         multi.stream().filter(s -> !out.contains(s)).limit(TARGETS - out.size()).forEach(out::add);
