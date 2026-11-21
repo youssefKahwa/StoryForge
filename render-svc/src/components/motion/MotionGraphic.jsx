@@ -24,10 +24,15 @@ const atFrame = (item, shotStart, fps, fallback) => (item && item.at != null
 const pop = (frame, from, fps, config = SPRING.settle) => (frame < from ? 0
   : Math.min(1, spring({ frame: frame - from, fps, config })));
 
-/** The dimmed stage every template sits on: the footage stays, darker at the edges. */
+/**
+ * The stage every template sits on: a soft slate-blue glow (the channel's colour) in the middle over the blurred
+ * footage, darker at the edges. Over a dark film scene, already blurred and dimmed, a plain dark veil made the whole
+ * frame black before the first item appeared (QA's black-frame check failed run 198 on a quote); the glow keeps the
+ * centre above the black threshold whatever the footage.
+ */
 const Stage = ({ children, leave }) => (
   <AbsoluteFill style={{
-    background: 'radial-gradient(ellipse at 50% 45%, rgba(11,15,23,0.45) 0%, rgba(11,15,23,0.82) 70%, rgba(11,15,23,0.92) 100%)',
+    background: 'radial-gradient(ellipse at 50% 45%, rgba(48,72,96,0.42) 0%, rgba(30,45,62,0.42) 45%, rgba(11,15,23,0.62) 100%)',
     opacity: 1 - leave,
   }}>
     {children}
@@ -428,7 +433,8 @@ const Quote = ({ graphic, frame, fps, shotStart, durationInFrames }) => {
   const room = Math.max(words.length * 3, durationInFrames - from - Math.round(2.2 * fps));
   const per = Math.min(Math.round(0.3 * fps), room / Math.max(1, words.length));
   const lastWord = from + per * words.length;
-  const marks = pop(frame, Math.max(0, from - 6), fps, SPRING.pop);
+  // The quote marks are there from the first frame, so the screen is never empty while the words wait for their cue.
+  const marks = pop(frame, 0, fps, SPRING.pop);
   const byline = tween(frame, lastWord + 6, lastWord + 16);
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center' }}>

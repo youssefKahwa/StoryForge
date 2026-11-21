@@ -15,6 +15,14 @@ public interface RenderProvider {
 
     void render(Edl edl, Path runRoot, Path outputMp4);
 
+    /**
+     * A fingerprint of the drawing code: a rendered video is reused only for the same edit drawn by the same code (a
+     * change to the templates must render again).
+     */
+    default String codeVersion() {
+        return "";
+    }
+
     default boolean supportsShorts() {
         return false;
     }

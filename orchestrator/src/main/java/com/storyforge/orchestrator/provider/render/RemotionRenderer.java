@@ -101,6 +101,30 @@ public class RemotionRenderer implements RenderProvider {
         return "remotion";
     }
 
+    /** SHA-1 over render-svc's synced sources (paths and contents), so a template change forces a new render. */
+    @Override
+    public String codeVersion() {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-1");
+            for (String name : SYNCED) {
+                Path root = sourceDir.resolve(name);
+                if (!Files.exists(root)) {
+                    continue;
+                }
+                try (java.util.stream.Stream<Path> walk = Files.walk(root)) {
+                    for (Path file : walk.filter(Files::isRegularFile).sorted().toList()) {
+                        digest.update(sourceDir.relativize(file).toString().replace('\\', '/')
+                                .getBytes(StandardCharsets.UTF_8));
+                        digest.update(Files.readAllBytes(file));
+                    }
+                }
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        } catch (IOException | java.security.NoSuchAlgorithmException e) {
+            return "";
+        }
+    }
+
     @Override
     public void render(Edl edl, Path runRoot, Path outputMp4) {
         syncSources();

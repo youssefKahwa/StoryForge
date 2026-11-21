@@ -279,7 +279,8 @@ public class AssembleStage implements StageWorker {
         // The rendered video before the intro/outro is kept with a fingerprint of its edit: the same edit again
         // (a re-run after an intro/outro problem) skips the long render.
         Path content = contentCache(files).resolve(CONTENT);
-        String fingerprint = fingerprint(files.readText(Stage.ASSEMBLE, "edl.json"));
+        // The edit and the code that draws it: a template fix must not reuse a render made with the old templates.
+        String fingerprint = fingerprint(files.readText(Stage.ASSEMBLE, "edl.json") + "\n" + renderer.codeVersion());
         Path stamp = contentCache(files).resolve(CONTENT_EDL);
         boolean reuse = java.nio.file.Files.isRegularFile(content) && java.nio.file.Files.isRegularFile(stamp)
                 && fingerprint.equals(readQuietly(stamp));
