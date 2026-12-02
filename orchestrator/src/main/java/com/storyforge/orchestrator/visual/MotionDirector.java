@@ -34,12 +34,34 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class MotionDirector {
 
-    /** Claude's answer. cue: 1-4 words copied from the narration where the item should appear. */
-    public record Answer(List<Draft> graphics) {
+    /**
+     * Claude's answer. cue: 1-4 words copied from the narration where the item should appear. callouts: the moments
+     * the masked host used to take (an opinion, a question to the viewer), now a channel-themed tag over the film.
+     */
+    public record Answer(List<Draft> graphics, List<CalloutDraft> callouts) {
+
+        public Answer(List<Draft> graphics) {
+            this(graphics, List.of());
+        }
     }
 
     public record Draft(String shot, String template, String title, List<MotionGraphic.Item> items) {
     }
+
+    public record CalloutDraft(String shot, String label, String text) {
+    }
+
+    /** A callout kept: its shot, the tag's label ("MY TAKE") and its words. */
+    public record Callout(String shotId, String label, String text) {
+    }
+
+    public record Result(ShotList shots, List<Callout> callouts) {
+    }
+
+    static final int MAX_CALLOUTS = 5;
+    static final double CALLOUT_GAP = 40;
+    static final int MAX_CALLOUT_LABEL = 16;
+    static final int MAX_CALLOUT_TEXT = 48;
 
     public static final String MOTION = "motion.json";
 
@@ -66,9 +88,12 @@ public class MotionDirector {
         this.json = json;
     }
 
-    /** 4-6 for a 10-minute video: one per two minutes, at most 6. */
+    /**
+     * About one per 2.5 minutes, at most 5: 4 for a 10-minute video. They are the video's only full-screen moments now
+     * (no text cards, no masked host), so they stay special.
+     */
     static int wanted(double durationSec) {
-        return (int) Math.max(1, Math.min(6, Math.round(durationSec / 120.0)));
+        return (int) Math.max(1, Math.min(5, Math.round(durationSec / 150.0)));
     }
 
     /**
@@ -80,10 +105,10 @@ public class MotionDirector {
                 && (ShotType.KINETIC_TEXT.equals(shot.type()) || !shot.graphic());
     }
 
-    public ShotList animate(StageContext context, List<Scene> scenes, Alignment alignment, ShotList shots) {
+    public Result animate(StageContext context, List<Scene> scenes, Alignment alignment, ShotList shots) {
         List<Shot> candidates = shots.shots().stream().filter(MotionDirector::candidate).toList();
         if (candidates.isEmpty()) {
-            return shots;
+            return new Result(shots, List.of());
         }
         try {
             Map<String, String> vars = new HashMap<>();
@@ -95,16 +120,49 @@ public class MotionDirector {
             Map<String, String> tones = scenes.stream().collect(Collectors.toMap(Scene::id,
                     s -> s.tone() == null ? "" : s.tone(), (a, b) -> a));
             ShotList animated = apply(shots, answer, alignment.words(), tones);
+            List<Callout> callouts = callouts(animated, answer);
             List<Shot> placed = animated.shots().stream().filter(s -> s.animation() != null).toList();
             context.files().write(Stage.VISUAL_PLAN, MOTION, placed.stream().map(s -> Map.of("shot", s.id(),
                     "start", s.start(), "end", s.end(), "animation", s.animation())).toList());
-            log.info("Run {}: {} animated explainer(s): {}", context.run().id(), placed.size(),
-                    placed.stream().map(s -> s.animation().template() + "@" + Math.round(s.start()) + "s").toList());
-            return animated;
+            log.info("Run {}: {} animated explainer(s): {}; {} callout(s)", context.run().id(), placed.size(),
+                    placed.stream().map(s -> s.animation().template() + "@" + Math.round(s.start()) + "s").toList(),
+                    callouts.size());
+            return new Result(animated, callouts);
         } catch (RuntimeException e) {
-            log.warn("Run {}: animations skipped, plain text cards kept: {}", context.run().id(), e.getMessage());
-            return shots;
+            log.warn("Run {}: animations skipped, headlines kept: {}", context.run().id(), e.getMessage());
+            return new Result(shots, List.of());
         }
+    }
+
+    /**
+     * Claude's callouts that can be shown: on a film shot after the hook, never on or right next to an animation, at
+     * least {@link #CALLOUT_GAP} apart, at most {@link #MAX_CALLOUTS}, a short label and at most 7 words.
+     */
+    static List<Callout> callouts(ShotList shots, Answer answer) {
+        if (answer == null || answer.callouts() == null) {
+            return List.of();
+        }
+        Map<String, Shot> byId = shots.shots().stream().collect(Collectors.toMap(Shot::id, Function.identity()));
+        List<double[]> animations = shots.shots().stream().filter(s -> s.animation() != null)
+                .map(s -> new double[] {s.start() - 5, s.end() + 5}).toList();
+        List<Callout> out = new ArrayList<>();
+        double last = Double.NEGATIVE_INFINITY;
+        List<CalloutDraft> sorted = answer.callouts().stream()
+                .filter(c -> c != null && c.shot() != null && byId.containsKey(c.shot()))
+                .sorted(Comparator.comparingDouble(c -> byId.get(c.shot()).start())).toList();
+        for (CalloutDraft draft : sorted) {
+            Shot shot = byId.get(draft.shot());
+            String label = draft.label() == null ? "" : cut(draft.label().toUpperCase(Locale.ROOT), MAX_CALLOUT_LABEL);
+            String text = draft.text() == null ? "" : cut(draft.text(), MAX_CALLOUT_TEXT);
+            boolean nearAnimation = animations.stream().anyMatch(a -> shot.start() < a[1] && shot.end() > a[0]);
+            if (shot.graphic() || shot.start() < NO_ANIMATION_BEFORE || nearAnimation || label.isBlank()
+                    || text.isBlank() || shot.start() - last < CALLOUT_GAP || out.size() >= MAX_CALLOUTS) {
+                continue;
+            }
+            out.add(new Callout(shot.id(), label, text));
+            last = shot.start();
+        }
+        return out;
     }
 
     /** Validates Claude's picks, keeps the spacing rules, lengthens short cards and times every item. */
@@ -307,13 +365,13 @@ public class MotionDirector {
         return -1;
     }
 
-    /** One line per candidate: id | time | a text card (its words) or a film shot | what is said during it. */
+    /** One line per candidate: id | time | film, with its headline if it has one | what is said during it. */
     private static String line(Shot shot, Alignment alignment) {
         String said = alignment.words().stream()
                 .filter(w -> w.start() >= shot.start() - 0.5 && w.start() < shot.end() + 0.5)
                 .map(Alignment.Word::text).collect(Collectors.joining(" "));
-        String kind = ShotType.KINETIC_TEXT.equals(shot.type())
-                ? "text card \"" + (shot.text() == null ? "" : shot.text()) + "\"" : "film";
+        String kind = shot.text() != null && !shot.text().isBlank()
+                ? "film + headline \"" + shot.text() + "\"" : "film";
         return "%s | %d:%02d | %s | %s".formatted(shot.id(), (int) shot.start() / 60, (int) shot.start() % 60, kind,
                 said);
     }

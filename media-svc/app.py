@@ -802,6 +802,65 @@ def lexicon_text(text: str, lexicon: dict, engine: str) -> str:
     return out
 
 
+# Azure Speech (free F0 tier: 0.5 M characters a month, about 20 requests a minute). Plain REST with the standard
+# library: the key and region come from AZURE_SPEECH_KEY / AZURE_SPEECH_REGION (the orchestrator passes them from .env).
+AZURE_PER_MINUTE = 18
+AZURE_CHECK_VOICE = "en-US-AndrewMultilingualNeural"
+# Mood as a light prosody change: the multilingual voices take no speaking styles.
+AZURE_PROSODY = {"hype": ("+3%", "+2%"), "neutral": ("0%", "0%"), "serious": ("-4%", "-2%"), "angry": ("+2%", "+1%")}
+_azure_calls: list[float] = []
+_azure_lock = threading.Lock()
+
+
+def azure_ssml(text: str, voice: str, mood: str, lang: str = "en-US") -> str:
+    """The SSML for one take: the voice, a light prosody by mood, the text escaped."""
+    from xml.sax.saxutils import escape
+    rate, pitch = AZURE_PROSODY.get(mood, ("0%", "0%"))
+    return (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='{lang}'>"
+            f"<voice name='{escape(voice)}'>"
+            f"<prosody rate='{rate}' pitch='{pitch}'>{escape(text)}</prosody></voice></speak>")
+
+
+def azure_say(text: str, voice: str, mood: str) -> np.ndarray:
+    """One Azure take at SAMPLE_RATE (24 kHz mono PCM), throttled under the free tier, retried when busy."""
+    import io
+    import time
+    import urllib.error
+    import urllib.request
+    key = os.environ.get("AZURE_SPEECH_KEY", "").strip()
+    region = os.environ.get("AZURE_SPEECH_REGION", "").strip()
+    if not key or not region:
+        raise HTTPException(status_code=503, detail="AZURE_SPEECH_KEY / AZURE_SPEECH_REGION are not set")
+    request = urllib.request.Request(
+        f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1",
+        data=azure_ssml(text, voice, mood).encode("utf-8"), method="POST",
+        headers={"Ocp-Apim-Subscription-Key": key, "Content-Type": "application/ssml+xml",
+                 "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm", "User-Agent": "storyforge-media-svc"})
+    for attempt in range(4):
+        with _azure_lock:
+            now = time.monotonic()
+            _azure_calls[:] = [t for t in _azure_calls if now - t < 60]
+            wait = 60 - (now - _azure_calls[0]) if len(_azure_calls) >= AZURE_PER_MINUTE else 0
+        if wait > 0:
+            time.sleep(wait)
+        with _azure_lock:
+            _azure_calls.append(time.monotonic())
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                audio, rate = sf.read(io.BytesIO(response.read()), dtype="float32")
+            return audio if rate == SAMPLE_RATE else np.interp(
+                np.arange(0, len(audio) * SAMPLE_RATE / rate) * rate / SAMPLE_RATE, np.arange(len(audio)),
+                audio).astype(np.float32)
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403) or attempt == 3:
+                raise HTTPException(status_code=502, detail=f"Azure TTS failed: HTTP {e.code}")
+            time.sleep(3 * (attempt + 1))
+        except Exception as e:
+            if attempt == 3:
+                raise HTTPException(status_code=502, detail=f"Azure TTS failed: {str(e)[:200]}")
+            time.sleep(3 * (attempt + 1))
+
+
 class SpeakItem(BaseModel):
     kind: str = "text"
     text: str | None = None
@@ -820,12 +879,13 @@ class SpeakRequest(BaseModel):
     takes: int = Field(3, ge=1, le=5)
     lexicon: dict[str, dict] = {}
     seed: str = ""
+    flow: bool = False
     out_path: str
 
 
 @app.post("/speak")
 def speak(request: SpeakRequest):
-    """A scene voiced by the human delivery engine (delivery.py): Kokoro or Magpie."""
+    """A scene voiced by the human delivery engine (delivery.py): Kokoro, Magpie or Azure."""
     out = inside_data_dir(request.out_path)
     engine = request.engine.lower()
     if engine == "magpie":
@@ -834,6 +894,9 @@ def speak(request: SpeakRequest):
         def synth(text, mood, attempt):
             variant = moods.get(mood, moods.get("hype", request.voice)) if moods else request.voice
             return magpie_say(lexicon_text(text, request.lexicon, engine), variant)
+    elif engine == "azure":
+        def synth(text, mood, attempt):
+            return azure_say(lexicon_text(text, request.lexicon, engine), request.voice, mood)
     else:
         style = voice_style(request.voice)
 
@@ -850,9 +913,10 @@ def speak(request: SpeakRequest):
 
     audio, report = delivery.speak(
         [item.model_dump() for item in request.items], request.mood, synth, transcribe, sr=SAMPLE_RATE,
-        tempo=TEMPO["magpie" if engine == "magpie" else "kokoro"],
-        takes=request.takes if engine == "magpie" else 2, pace=request.pace,
-        breath=breath_sample() if request.breaths else None, seed=request.seed or request.out_path)
+        tempo=TEMPO["kokoro" if engine == "kokoro" else "magpie"],
+        takes=2 if engine == "kokoro" else request.takes, pace=request.pace,
+        breath=breath_sample() if request.breaths else None, seed=request.seed or request.out_path,
+        flow=request.flow)
     out.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(out), np.clip(audio, -1.0, 1.0), SAMPLE_RATE, subtype="PCM_16")
     return {"duration_sec": len(audio) / SAMPLE_RATE, "engine": engine, **report}
@@ -863,6 +927,18 @@ def magpie_check():
     """Is the Magpie voice usable right now (key, client, API)? One tiny synthesis."""
     try:
         audio = magpie_say("Ready.", "Jason")
+        return {"ok": len(audio) > 0}
+    except HTTPException as e:
+        return {"ok": False, "detail": e.detail}
+
+
+@app.get("/azure/check")
+def azure_check():
+    """Is an Azure voice usable right now (key, region, API)? One tiny synthesis; no key means not configured."""
+    if not os.environ.get("AZURE_SPEECH_KEY", "").strip():
+        return {"ok": False, "detail": "AZURE_SPEECH_KEY is not set"}
+    try:
+        audio = azure_say("Ready.", AZURE_CHECK_VOICE, "neutral")
         return {"ok": len(audio) > 0}
     except HTTPException as e:
         return {"ok": False, "detail": e.detail}

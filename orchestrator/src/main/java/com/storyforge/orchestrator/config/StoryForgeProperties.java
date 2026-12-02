@@ -74,7 +74,15 @@ public record StoryForgeProperties(
      * does not want them); polish (room tone and a mic chain on the finished narration) is on unless false.
      */
     public record Narration(String voice, double speed, String lang, double maxWer, double retrySpeedFactor,
-                            String fallbackVoice, Double pace, Boolean breaths, Boolean polish) {
+                            String fallbackVoice, Double pace, Boolean breaths, Boolean polish, Boolean flow) {
+
+        /**
+         * Flow delivery (on unless false): each whole thought is kept as the voice said it instead of every sentence
+         * being cut out and re-joined, which made run 198 sound assembled.
+         */
+        public boolean flowing() {
+            return flow == null || flow;
+        }
 
         public String fallback() {
             return fallbackVoice == null || fallbackVoice.isBlank() ? "am_michael:60+am_fenrir:40" : fallbackVoice;

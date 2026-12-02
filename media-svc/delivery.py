@@ -29,6 +29,9 @@ SAME = {"grey": "gray", "colour": "color", "favourite": "favorite", "theatre": "
         "0": "zero", "1": "one", "2": "two", "3": "three", "4": "four", "5": "five", "6": "six", "7": "seven",
         "8": "eight", "9": "nine", "10": "ten", "12": "twelve", "20": "twenty", "100": "hundred"}
 MAX_CHUNK_WORDS = 26
+# Flow mode: a whole thought (up to this many words) is one take, kept as the voice said it. Cutting every sentence out
+# and joining them with 0.1-0.36 s gaps, each one levelled the same, is what made run 198 sound assembled (like AI).
+FLOW_CHUNK_WORDS = 45
 FLAT_SEMITONES = 10.0
 # Seconds of voice per word above which a take is a repeat (or a stumble); normal speech is about 0.25-0.4.
 MAX_VOICED_PER_WORD = 0.52
@@ -74,12 +77,12 @@ def units_of(items, mood):
     return units
 
 
-def chunks_of(units):
+def chunks_of(units, max_words=MAX_CHUNK_WORDS):
     chunks = []
     for i, u in enumerate(units):
         n = len(words_of(u["text"]))
         c = chunks[-1] if chunks else None
-        if c and u["mood"] == c["mood"] and not u["held"] and c["words"] + n <= MAX_CHUNK_WORDS:
+        if c and u["mood"] == c["mood"] and not u["held"] and c["words"] + n <= max_words:
             c["units"].append(i)
             c["words"] += n
         else:
@@ -256,6 +259,28 @@ def tighten_commas(seg, sr, rng):
     return np.concatenate(out)
 
 
+def relax_gaps(seg, sr, rng, longer_than=0.7):
+    """Flow mode: only a silence longer than 0.7 s inside a take is shortened (to 0.45-0.6 s); the voice's own shorter
+    gaps between its sentences and at its commas are kept, they are its rhythm."""
+    db, hop = frames_db(seg, sr)
+    quiet = db < -36
+    out, pos, i = [], 0, 0
+    while i < len(quiet):
+        if quiet[i]:
+            j = i
+            while j < len(quiet) and quiet[j]:
+                j += 1
+            if (j - i) * hop / sr > longer_than and i > 0 and j < len(quiet):
+                keep = int(rng.uniform(0.45, 0.6) * sr)
+                out.append(seg[pos:i * hop + keep // 2])
+                pos = j * hop - keep // 2
+            i = j
+        else:
+            i += 1
+    out.append(seg[pos:])
+    return np.concatenate(out)
+
+
 def atempo(seg, factor, sr):
     if abs(factor - 1) < 0.004 or len(seg) < sr // 20:
         return seg
@@ -287,6 +312,62 @@ def pause_after(u, nxt, rng, pace):
     if u["mood"] in ("serious", "calm"):
         p *= 1.12
     return p * pace
+
+
+def pause_after_flow(u, nxt, rng, pace):
+    """Flow mode: the pause between two whole thoughts, by meaning, the way a narrator breathes between ideas."""
+    if nxt is None:
+        return 0.0
+    if nxt["held"]:
+        return max(nxt["held"] / 1000.0 * rng.uniform(0.9, 1.15), 0.5)
+    if u["end"] == "?":
+        p = rng.uniform(0.45, 0.65)
+    elif u["end"] == ",":
+        p = rng.uniform(0.18, 0.26)
+    elif nxt["text"].split()[0].lower().strip(",") in CONNECTORS:
+        p = rng.uniform(0.22, 0.32)
+    else:
+        p = rng.uniform(0.32, 0.55)
+    if nxt["mood"] != u["mood"]:
+        p += 0.08
+    if u["mood"] in ("serious", "calm"):
+        p *= 1.1
+    return p * pace
+
+
+def shape_flow(c, units, sr, rng, safe):
+    """Flow mode: the chunk's chosen take as one piece: trimmed at its edges, only over-long silences inside shortened,
+    no time-stretch, a natural level (within 1.5 dB of the others)."""
+    audio = c["best"]["audio"]
+    times = filled(c["best"]["times"], len(audio) / sr)
+    db, hop = frames_db(audio, sr)
+    seg = relax_gaps(cut(audio, times[0][0], times[-1][1], db, hop, sr, safe), sr, rng)
+    gain = 0.1 / (np.sqrt(np.mean(seg ** 2)) + 1e-9) * 10 ** (rng.uniform(-1.5, 1.5) / 20)
+    first, last = units[c["units"][0]], units[c["units"][-1]]
+    return {"text": c["text"], "mood": c["mood"], "held": first["held"], "end": last["end"],
+            "audio": (seg * gain).astype(np.float32)}
+
+
+def assemble_flow(pieces, sr, rng, pace, breath):
+    """Flow mode: the thoughts joined with pauses by meaning and, now and then, a soft breath before one."""
+    parts, t, last_breath = [], 0.0, -10.0
+    for i, u in enumerate(pieces):
+        if i:
+            p = pause_after_flow(pieces[i - 1], u, rng, pace)
+            if breath is not None and p >= 0.35 and t - last_breath > 8 and rng.random() < 0.4:
+                b = breath * 0.06 * np.abs(u["audio"]).max()
+                lead = max(0.0, p - len(b) / sr - 0.03)
+                parts += [np.zeros(int(lead * sr), np.float32), b.astype(np.float32),
+                          np.zeros(int(0.03 * sr), np.float32)]
+                t += lead + len(b) / sr + 0.03
+                last_breath = t
+            else:
+                parts.append(np.zeros(int(p * sr), np.float32))
+                t += p
+        parts.append(u["audio"])
+        t += len(u["audio"]) / sr
+    voice = np.concatenate(parts)
+    return (voice / (np.abs(voice).max() + 1e-9) * 0.85).astype(np.float32)
 
 
 # ------------------------------------------------------------------------------------------------- speak
@@ -339,14 +420,16 @@ def assemble(units, sr, rng, pace, breath):
     return (voice / (np.abs(voice).max() + 1e-9) * 0.85).astype(np.float32)
 
 
-def speak(items, mood, synth, transcribe, *, sr, tempo, takes=3, pace=1.0, breath=None, seed="", log=None):
+def speak(items, mood, synth, transcribe, *, sr, tempo, takes=3, pace=1.0, breath=None, seed="", log=None,
+          flow=False):
     """Voice a scene. synth(text, mood, attempt) -> float32 audio at sr; tempo: {mood: factor}.
     Returns (audio, report). The finished scene is checked by ear once more: if a word went missing in the cutting,
-    the scene is cut again in safe mode (same takes, more generous cuts)."""
+    the scene is cut again in safe mode (same takes, more generous cuts).
+    flow=True keeps each whole thought as the voice said it (see FLOW_CHUNK_WORDS); False re-cuts every sentence."""
     units = units_of(items, mood)
     if not units:
         return np.zeros(int(0.2 * sr), np.float32), {"chunks": 0, "takes": 0, "issues": []}
-    chunks = chunks_of(units)
+    chunks = chunks_of(units, FLOW_CHUNK_WORDS if flow else MAX_CHUNK_WORDS)
     report = {"chunks": len(chunks), "takes": 0, "issues": []}
     for c in chunks:
         candidates = []
@@ -368,9 +451,12 @@ def speak(items, mood, synth, transcribe, *, sr, tempo, takes=3, pace=1.0, breat
     voice = None
     for safe in (False, True):
         rng = random.Random(seed or "storyforge")
-        for c in chunks:
-            shape(c, units, sr, rng, tempo, safe)
-        voice = assemble(units, sr, rng, pace, breath)
+        if flow:
+            voice = assemble_flow([shape_flow(c, units, sr, rng, safe) for c in chunks], sr, rng, pace, breath)
+        else:
+            for c in chunks:
+                shape(c, units, sr, rng, tempo, safe)
+            voice = assemble(units, sr, rng, pace, breath)
         final = judge(voice, text, transcribe, sr)
         if final["missing"] <= lost_in_takes:
             break

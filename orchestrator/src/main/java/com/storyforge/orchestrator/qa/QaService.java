@@ -46,6 +46,9 @@ public class QaService {
     private static final double GAP_TOLERANCE = 0.05;
     private static final double SYNC_TOLERANCE = 0.25;
     private static final double BLACK_MIN_SECONDS = 0.5;
+    /** Mean luma (0-255) under which the video looks murky on a phone. */
+    static final double MIN_BRIGHTNESS = 60;
+    private static final double BRIGHTNESS_EVERY_SECONDS = 4;
 
     private static final int MAX_SHARED_RUN = 12;
     private static final double MAX_SHARED_SHARE = 0.05;
@@ -97,6 +100,12 @@ public class QaService {
         List<double[]> black = ffmpeg.detectBlack(video, BLACK_MIN_SECONDS);
         checks.add(check("video.black_frames", "technical", CRITICAL, black.isEmpty(),
                 black.isEmpty() ? "none" : black.size() + " black segment(s), first at " + fmt(black.get(0)[0]) + "s"));
+        // Run 198 averaged 44: murky on a phone. A warning, so the owner looks before publishing.
+        double brightness = ffmpeg.meanBrightness(video, BRIGHTNESS_EVERY_SECONDS);
+        checks.add(check("video.brightness", "content", WARNING, brightness < 0 || brightness >= MIN_BRIGHTNESS,
+                brightness < 0 ? "not measured" : String.format(java.util.Locale.ROOT,
+                        "mean %.0f of 255 (at least %.0f, one frame every %.0f s)", brightness, MIN_BRIGHTNESS,
+                        BRIGHTNESS_EVERY_SECONDS)));
 
         checks.add(review(files, edl, assets, video));
 

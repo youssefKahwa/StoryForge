@@ -57,4 +57,15 @@ class DeliveryTtsProviderTest {
         assertThat(DeliveryTtsProvider.isMagpie("magpie:Jason")).isTrue();
         assertThat(DeliveryTtsProvider.isMagpie("am_michael:60+am_fenrir:40")).isFalse();
     }
+
+    @Test
+    void theVoiceIdPicksTheEngineAndItsOwnVoiceName() {
+        assertThat(DeliveryTtsProvider.engine("magpie:Jason")).isEqualTo("magpie");
+        assertThat(DeliveryTtsProvider.voiceName("magpie:Jason")).isEqualTo("Jason");
+        assertThat(DeliveryTtsProvider.engine("azure:en-US-AndrewMultilingualNeural")).isEqualTo("azure");
+        assertThat(DeliveryTtsProvider.voiceName("azure:en-US-AndrewMultilingualNeural"))
+                .isEqualTo("en-US-AndrewMultilingualNeural");
+        assertThat(DeliveryTtsProvider.engine("am_michael:60+am_fenrir:40")).isEqualTo("kokoro");
+        assertThat(DeliveryTtsProvider.voiceName("am_michael:60+am_fenrir:40")).isEqualTo("am_michael:60+am_fenrir:40");
+    }
 }

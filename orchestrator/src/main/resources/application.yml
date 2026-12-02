@@ -60,10 +60,12 @@ storyforge:
     fps: 30
     words-per-minute: 150
   shots:
-    min-seconds: 3
-    max-seconds: 6
+    # about 3 s a shot (2.2-4, up to 5.6 to end on a sentence): run 198's 5 s shots felt slow
+    min-seconds: 2.2
+    max-seconds: 4
     max-same-type: 3
-    interrupt-every-seconds: 60
+    # a headline over the film at most this often (no more full-screen text cards)
+    interrupt-every-seconds: 75
   providers:
     tts: mock
     image: mock

@@ -54,10 +54,13 @@ public final class FastLane {
             "pan_right", new double[] {1.12, 1.14, -3.5, 3.5, 0, 0.4},
             "none", new double[] {1.04, 1.06, 0, 0, 0, 0});
 
-    /** CSS filters of MediaShot.jsx / KenBurnsImage.jsx as eq: contrast, saturation, brightness (additive). */
+    /**
+     * CSS filters of MediaShot.jsx / KenBurnsImage.jsx as eq: contrast, saturation, brightness (additive). Film clips
+     * are neutral: they are graded once when cut (FilmClipFinder.look); a second contrast here darkened run 198.
+     */
     private static final Map<String, double[]> GRADES = Map.of(
-            "clip", new double[] {1.08, 0.95, 0},
-            "footage", new double[] {1.08, 0.85, -0.025},
+            "clip", new double[] {1.0, 1.0, 0},
+            "footage", new double[] {1.02, 0.95, 0},
             "host", new double[] {1.05, 1.02, 0},
             "ai", new double[] {1.06, 0.95, 0});
 

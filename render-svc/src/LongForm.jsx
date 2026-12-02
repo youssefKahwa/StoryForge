@@ -44,7 +44,7 @@ const MovingBackdrop = ({ src, durationInFrames }) => {
     <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#000' }}>
       <OffthreadVideo src={src} muted playbackRate={0.5} style={{
         width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${scale})`,
-        filter: 'blur(14px) brightness(0.45) saturate(0.8)',
+        filter: 'blur(14px) brightness(0.6) saturate(0.85)',
       }} />
     </AbsoluteFill>
   );
@@ -97,6 +97,10 @@ export const LongForm = ({ edl, assetBase, filmLook = true }) => {
   const { fps, durationInFrames } = useVideoConfig();
   const palette = (edl.style && edl.style.palette) || [];
   const shots = edl.shots || [];
+  // The channel logo for the callouts: the one the subscribe pop-up or the talking logo already uses.
+  const subscribe = (edl.overlays || []).find((o) => o.kind === 'subscribe');
+  const logoFile = (subscribe && subscribe.title) || (edl.host && edl.host.logo) || null;
+  const logo = logoFile ? assetUrl(assetBase, logoFile) : null;
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       {shots.map((shot, index) => {
@@ -132,7 +136,7 @@ export const LongForm = ({ edl, assetBase, filmLook = true }) => {
           <Sequence key={`overlay-${index}`} from={from} durationInFrames={length}>
             {overlay.kind === 'subscribe'
               ? <SubscribeNudge variant="glass" logo={assetUrl(assetBase, overlay.title)} />
-              : <OverlayLayer overlay={overlay} palette={palette} durationInFrames={length} />}
+              : <OverlayLayer overlay={overlay} palette={palette} durationInFrames={length} logo={logo} />}
           </Sequence>
         );
       })}

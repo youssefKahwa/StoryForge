@@ -49,7 +49,7 @@ public class PreferencesService {
         return new Preferences(p.defaultVoice(), p.defaultMinutes(), p.defaultFormat(), p.shortsEnabled(),
                 p.shortsCount(), p.burnCaptions(), p.upscaleImages(), p.musicVolume(), p.publishDay(),
                 p.publishTime(), p.publishZone(), DEFAULT_BRIEF, p.hostMascot(), p.fairUseClips(),
-                p.clipSharePercent());
+                p.clipSharePercent(), p.maskedHost());
     }
 
     @Transactional
@@ -85,7 +85,8 @@ public class PreferencesService {
                 DEFAULT_BRIEF,
                 true,
                 true,
-                Preferences.DEFAULT_CLIP_SHARE);
+                Preferences.DEFAULT_CLIP_SHARE,
+                false);
     }
 
     private Preferences validate(Preferences p) {
@@ -130,6 +131,7 @@ public class PreferencesService {
                 p.channelBrief() == null || p.channelBrief().isBlank() ? base.channelBrief() : p.channelBrief().strip(),
                 p.hostEnabled(),
                 p.fairUseClipsEnabled(),
-                (int) Math.round(p.clipShare() * 100));
+                (int) Math.round(p.clipShare() * 100),
+                p.maskedHostEnabled());
     }
 }

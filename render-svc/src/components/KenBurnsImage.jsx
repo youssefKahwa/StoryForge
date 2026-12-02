@@ -28,7 +28,7 @@ export const KenBurnsImage = ({ src, motion, durationInFrames, dimmed = false })
           height: '100%',
           objectFit: 'cover',
           transform: `translate(${x}%, ${y}%) scale(${scale}) rotate(${rotate}deg)`,
-          filter: dimmed ? 'blur(14px) brightness(0.45) saturate(0.8)' : 'saturate(0.95) contrast(1.06)',
+          filter: dimmed ? 'blur(14px) brightness(0.6) saturate(0.85)' : 'saturate(0.95) contrast(1.06)',
         }}
       />
     </AbsoluteFill>

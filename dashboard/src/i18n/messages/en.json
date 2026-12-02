@@ -270,6 +270,8 @@
   "prefs.channelBriefHelp": "Your niche, audience and tone in a few sentences. The autopilot and \"Suggest with AI\" pick topics that fit it.",
   "prefs.host": "Talking logo host",
   "prefs.hostHelp": "Your channel logo (assets/channel/DownRightTalkingMouth.mp4) pops in at the opening, on the narrator's questions and at the outro, with its mouth moving to the voice.",
+  "prefs.maskedHost": "Masked host",
+  "prefs.maskedHostHelp": "The masked character in the hoodie takes over a few shots. Off by default: the channel's callouts (your logo with a short tag over the film) take those moments instead.",
   "prefs.clips": "Real footage of the work",
   "prefs.clipsHelp": "For videos about a film, series or anime: the app collects its trailers, teasers, TV spots and official clips (and any copy you put in storyforge-data\\library\\films), and shows the exact scene the narrator talks about, full screen and muted, under the commentary. A Content ID claim is still possible; QA lists every clip.",
   "prefs.clipShare": "Real footage, max share",

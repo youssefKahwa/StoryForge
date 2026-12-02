@@ -1,0 +1,55 @@
+package com.storyforge.orchestrator.stage.worker;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.storyforge.orchestrator.model.MotionGraphic;
+import com.storyforge.orchestrator.model.Overlay;
+import com.storyforge.orchestrator.model.ShotList;
+import com.storyforge.orchestrator.model.ShotList.Shot;
+import com.storyforge.orchestrator.visual.MotionDirector;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class VisualPlanStageOverlaysTest {
+
+    private static Shot film(String id, double start, double end, String headline) {
+        return new Shot(id, "01", "detail", start, end, "p", "push_in", headline, 1);
+    }
+
+    @Test
+    void headlinesAndCalloutsRideOnTheFilmNeverTwoAtOnceAndNeverOnAnAnimation() {
+        MotionGraphic graphic = new MotionGraphic("chain", "THE RULES",
+                List.of(new MotionGraphic.Item("One", "", "one", 61.0)), "sky");
+        ShotList shots = new ShotList(300, List.of(
+                film("a", 20, 24, "He was never real"),
+                film("b", 40, 44, null),
+                film("c", 60, 66, "The rules").withAnimation(graphic),
+                film("d", 90, 94, "Quoted already"),
+                film("e", 120, 124, null),
+                film("f", 298, 300, "At the very end")));
+        List<Overlay> directed = List.of(
+                new Overlay(Overlay.QUOTE, "d", 90.1, 94, "A quote", "Someone"),
+                new Overlay(Overlay.LOCATION, "c", 60.2, 64, "Wilmington", null));
+        List<MotionDirector.Callout> callouts = List.of(
+                new MotionDirector.Callout("b", "MY TAKE", "He was the narrator all along"),
+                new MotionDirector.Callout("c", "HOT TAKE", "On the animation"),
+                new MotionDirector.Callout("e", "YOUR CALL?", "Hero or villain?"));
+
+        List<Overlay> out = VisualPlanStage.overlays(shots, directed, callouts);
+
+        assertThat(out).extracting(Overlay::kind).containsExactly(Overlay.HEADLINE, Overlay.CALLOUT, Overlay.QUOTE,
+                Overlay.CALLOUT, Overlay.HEADLINE);
+        assertThat(out).extracting(Overlay::shotId).containsExactly("a", "b", "d", "e", "f");
+        Overlay headline = out.get(0);
+        assertThat(headline.start()).isEqualTo(20.2);
+        assertThat(headline.end()).isEqualTo(23.4);
+        assertThat(headline.title()).isEqualTo("He was never real");
+        Overlay callout = out.get(1);
+        assertThat(callout.title()).isEqualTo("MY TAKE");
+        assertThat(callout.subtitle()).isEqualTo("He was the narrator all along");
+        assertThat(callout.end() - callout.start()).isCloseTo(VisualPlanStage.CALLOUT_SECONDS,
+                org.assertj.core.data.Offset.offset(1e-9));
+        // The last headline is cut at the end of the video.
+        assertThat(out.get(4).end()).isEqualTo(300);
+    }
+}

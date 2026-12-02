@@ -65,7 +65,7 @@ public class RemotionRenderer implements RenderProvider {
      * frame, the worst case for H.264: the join took 35 minutes and the file ballooned, and YouTube's own encode
      * smears it into blocks anyway.
      */
-    private static final String FILM_LOOK = "vignette=angle=PI/5,format=yuv420p";
+    private static final String FILM_LOOK = "vignette=angle=PI/7,format=yuv420p";
     /** Final quality: the pieces are joined without re-encoding. */
     private static final String PIECE_CRF = "19";
     /** FFmpeg pieces drawn at the same time in the fast lane. */

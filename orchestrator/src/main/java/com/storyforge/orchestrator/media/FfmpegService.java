@@ -161,6 +161,23 @@ public class FfmpegService {
         return json.readTree(block);
     }
 
+    private static final Pattern YAVG = Pattern.compile("lavfi\\.signalstats\\.YAVG=([0-9.]+)");
+
+    /** Mean brightness (luma, 0-255) of one small frame every {@code everySeconds}; -1 when nothing was read. */
+    public double meanBrightness(Path video, double everySeconds) {
+        String output = ffmpeg(List.of("-i", video.toString(), "-an", "-vf",
+                String.format(Locale.ROOT, "fps=1/%.2f,scale=320:-2,signalstats,metadata=print:key=lavfi.signalstats.YAVG",
+                        everySeconds), "-f", "null", "-"));
+        Matcher matcher = YAVG.matcher(output);
+        double sum = 0;
+        int count = 0;
+        while (matcher.find()) {
+            sum += Double.parseDouble(matcher.group(1));
+            count++;
+        }
+        return count == 0 ? -1 : sum / count;
+    }
+
     public List<double[]> detectBlack(Path video, double minSeconds) {
         String output = ffmpeg(List.of("-i", video.toString(), "-an",
                 "-vf", "blackdetect=d=%s:pix_th=0.10".formatted(minSeconds), "-f", "null", "-"));

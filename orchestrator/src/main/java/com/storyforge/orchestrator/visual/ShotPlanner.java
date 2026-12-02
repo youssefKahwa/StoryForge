@@ -24,7 +24,9 @@ import java.util.stream.Collectors;
 public final class ShotPlanner {
 
     /** A shot may run up to this times the longest shot to end with its sentence instead of mid-sentence. */
-    static final double SENTENCE_STRETCH = 1.6;
+    static final double SENTENCE_STRETCH = 1.4;
+    /** Headlines over the film never come closer than this. */
+    static final double HEADLINE_GAP = 30;
 
     public record Rules(double minSeconds, double maxSeconds, int maxSameType, double interruptEverySeconds) {
     }
@@ -75,18 +77,25 @@ public final class ShotPlanner {
             for (int p = 0; p < pieces.size(); p++) {
                 Piece piece = pieces.get(p);
                 String type;
+                // The key phrase no longer cuts away to a full-screen card (run 198: one interruption every 25 s): it
+                // rides on the film as a headline (the shot's text, an overlay later). The script's own on-screen
+                // line comes first, at least HEADLINE_GAP after the last one; otherwise a key phrase once in a while.
                 String text = null;
-                if (piece.end() - lastInterrupt > rules.interruptEverySeconds()
-                        || onscreenPending && p == onscreenSlot) {
-                    type = KINETIC_TEXT;
-                    text = onscreenPending ? scene.onscreen() : keyPhrase(piece.words(), scene);
+                boolean onscreenHere = onscreenPending && p == onscreenSlot
+                        && piece.start() - lastInterrupt >= HEADLINE_GAP;
+                if (onscreenHere || piece.end() - lastInterrupt > rules.interruptEverySeconds()) {
+                    text = onscreenHere ? scene.onscreen() : keyPhrase(piece.words(), scene);
+                    lastInterrupt = piece.start();
+                }
+                if (p == onscreenSlot) {
                     onscreenPending = false;
-                } else if (p == 0 && newBeat) {
+                }
+                if (p == 0 && newBeat) {
                     type = ESTABLISHING;
                 } else {
                     type = ROTATION.get(rotation++ % ROTATION.size());
                 }
-                if (type.equals(lastType) && sameRun >= rules.maxSameType() && !KINETIC_TEXT.equals(type)) {
+                if (type.equals(lastType) && sameRun >= rules.maxSameType()) {
                     type = ROTATION.get(rotation++ % ROTATION.size());
                     if (type.equals(lastType)) {
                         type = ROTATION.get(rotation++ % ROTATION.size());
@@ -94,9 +103,6 @@ public final class ShotPlanner {
                 }
                 sameRun = type.equals(lastType) ? sameRun + 1 : 1;
                 lastType = type;
-                if (ShotType.isInterrupt(type)) {
-                    lastInterrupt = piece.start();
-                }
                 boolean graphic = ShotType.isGraphic(type);
                 shots.add(new Shot(
                         "shot_%03d".formatted(shots.size() + 1),

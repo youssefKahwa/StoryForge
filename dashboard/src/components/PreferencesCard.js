@@ -110,6 +110,11 @@ const PreferencesCard = () => {
               </Form.Item>
             </Col>
             <Col xs={12} md={6}>
+              <Form.Item name="maskedHost" label={t('prefs.maskedHost')} valuePropName="checked" tooltip={t('prefs.maskedHostHelp')}>
+                <Switch />
+              </Form.Item>
+            </Col>
+            <Col xs={12} md={6}>
               <Form.Item name="fairUseClips" label={t('prefs.clips')} valuePropName="checked" tooltip={t('prefs.clipsHelp')}>
                 <Switch />
               </Form.Item>

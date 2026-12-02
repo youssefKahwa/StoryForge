@@ -59,6 +59,12 @@ final class FootagePlanner {
     /** A cut inside a montage moves this far at most to land on a beat; every piece keeps at least MIN_PIECE. */
     static final double BEAT_TOLERANCE = 0.4;
     static final double MIN_PIECE = 0.8;
+    /**
+     * A footage shot this long shows at least two moments, the first at most {@link #FIRST_SHARE} of it, so no
+     * picture holds much longer than 3 s (run 198 held one moment for 4-7 s, which felt slow).
+     */
+    static final double MONTAGE_FROM = 4.5;
+    static final double FIRST_SHARE = 0.6;
     private static final double EDGE = 0.05;
     private static final double NEXT_TO = 1;
     private static final int UNUSED_CLEAN_VARIED = 0;
@@ -215,7 +221,7 @@ final class FootagePlanner {
     }
 
     private void add(List<Segment> chain, Segment segment, Need need, int step) {
-        if (segment != null && chain.size() < MAX_MOMENTS && room(chain) < need.target()
+        if (segment != null && chain.size() < MAX_MOMENTS && room(chain, need) < need.target()
                 && chain.stream().noneMatch(s -> s.moment() == segment.moment()) && passes(segment, need, step)) {
             chain.add(segment);
         }
@@ -224,7 +230,8 @@ final class FootagePlanner {
     /** Back-to-back cuts that follow {@code last} in its source, while they pass the rules. */
     private void extend(List<Segment> chain, Segment last, Need need, int step) {
         Segment next = next(last);
-        while (next != null && chain.size() < MAX_MOMENTS && room(chain) < need.target() && passes(next, need, step)) {
+        while (next != null && chain.size() < MAX_MOMENTS && room(chain, need) < need.target()
+                && passes(next, need, step)) {
             Segment moment = next;
             if (chain.stream().anyMatch(s -> s.moment() == moment.moment())) {
                 break;
@@ -247,8 +254,43 @@ final class FootagePlanner {
         return Math.max(0, segment.length() - 2 * EDGE);
     }
 
-    private static double room(List<Segment> chain) {
-        return chain.stream().mapToDouble(FootagePlanner::room).sum();
+    static boolean montage(Need need) {
+        return need.end() - need.start() >= MONTAGE_FROM;
+    }
+
+    /** The chain's usable length for this shot: in a montage the first moment counts only for its capped share. */
+    private static double room(List<Segment> chain, Need need) {
+        double sum = 0;
+        for (int i = 0; i < chain.size(); i++) {
+            double room = room(chain.get(i));
+            sum += i == 0 && montage(need) ? Math.min(room, need.target() * FIRST_SHARE) : room;
+        }
+        return sum;
+    }
+
+    /**
+     * How long each moment of the chain plays: the same share of each (so every cut inside keeps a little room to
+     * move onto a beat). In a montage whose first moment would take more than {@link #FIRST_SHARE} of the shot, the
+     * first plays exactly that and the others share the rest; if they are too short for it, the plain shares stay.
+     */
+    static List<Double> shares(Need need, List<Double> rooms) {
+        double target = need.target();
+        double total = rooms.stream().mapToDouble(Double::doubleValue).sum();
+        double ratio = Math.min(1, target / total);
+        List<Double> plain = rooms.stream().map(room -> room * ratio).toList();
+        double first = target * FIRST_SHARE;
+        if (!montage(need) || rooms.size() < 2 || plain.get(0) <= first + 1e-9) {
+            return plain;
+        }
+        double others = total - rooms.get(0);
+        double rest = target - first;
+        if (first + Math.min(others, rest) < target * SLOWEST) {
+            return plain;
+        }
+        double othersRatio = Math.min(1, rest / others);
+        List<Double> takes = new ArrayList<>(List.of(first));
+        rooms.stream().skip(1).forEach(room -> takes.add(room * othersRatio));
+        return takes;
     }
 
     private Segment copy(Integer tile) {
@@ -294,17 +336,19 @@ final class FootagePlanner {
         if (total < target * SLOWEST) {
             return Optional.empty();
         }
-        // Every moment gets its share of the shot, so each cut inside keeps a little room to move onto a beat.
-        double ratio = Math.min(1, target / total);
+        List<Double> takes = shares(need, chain.stream().map(FootagePlanner::room).toList());
         List<Part> parts = new ArrayList<>();
-        for (Segment segment : chain) {
+        double covered = 0;
+        for (int i = 0; i < chain.size(); i++) {
+            Segment segment = chain.get(i);
             double room = room(segment);
-            double take = room * ratio;
+            double take = takes.get(i);
             // A second use starts as late as still fits, so it does not show the same frames again.
             double skip = Math.min(consumed.getOrDefault(segment.moment(), 0.0), room - take);
             parts.add(new Part(segment, segment.start() + EDGE + Math.max(0, skip), take));
+            covered += take;
         }
-        return Optional.of(new Choice(need, total >= target ? onTheBeat(need, parts) : parts, step));
+        return Optional.of(new Choice(need, covered >= target - 1e-6 ? onTheBeat(need, parts) : parts, step));
     }
 
     /**

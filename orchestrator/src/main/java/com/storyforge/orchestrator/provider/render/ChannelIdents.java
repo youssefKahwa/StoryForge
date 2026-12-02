@@ -102,7 +102,8 @@ public class ChannelIdents {
      * voice through /tts. If Magpie cannot be used, the Kokoro fallback voice says them instead of dropping the ident.
      */
     private double voice(List<String> lines, String voice, Path wav) {
-        if (voice != null && voice.startsWith("magpie:")) {
+        String engine = com.storyforge.orchestrator.provider.tts.DeliveryTtsProvider.engine(voice);
+        if (voice != null && !"kokoro".equals(engine)) {
             List<Map<String, Object>> items = new ArrayList<>();
             for (int i = 0; i < lines.size(); i++) {
                 if (i > 0) {
@@ -111,8 +112,10 @@ public class ChannelIdents {
                 items.add(Map.of("kind", "text", "text", lines.get(i)));
             }
             try {
-                return media.speak(items, "magpie", voice.substring("magpie:".length()), 1.0, "en-us", "hype",
-                        narration.deliveryPace(), false, Map.of(), "ident", wav).durationSec();
+                return media.speak(items, engine,
+                        com.storyforge.orchestrator.provider.tts.DeliveryTtsProvider.voiceName(voice), 1.0, "en-us",
+                        "hype", narration.deliveryPace(), false, Map.of(), "ident", wav, narration.flowing())
+                        .durationSec();
             } catch (RuntimeException e) {
                 log.warn("Ident voice {} unavailable ({}), using {}", voice, e.getMessage(), narration.fallback());
                 voice = narration.fallback();

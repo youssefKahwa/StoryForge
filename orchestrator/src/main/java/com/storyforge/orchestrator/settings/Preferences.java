@@ -18,7 +18,18 @@ public record Preferences(
         String channelBrief,
         Boolean hostMascot,
         Boolean fairUseClips,
-        Integer clipSharePercent) {
+        Integer clipSharePercent,
+        Boolean maskedHost) {
+
+    /** Saved before the masked host had its own switch: it is off (the owner removed him after run 198). */
+    public Preferences(String defaultVoice, double defaultMinutes, VideoFormat defaultFormat, boolean shortsEnabled,
+                       int shortsCount, boolean burnCaptions, boolean upscaleImages, String musicVolume,
+                       DayOfWeek publishDay, String publishTime, String publishZone, String channelBrief,
+                       Boolean hostMascot, Boolean fairUseClips, Integer clipSharePercent) {
+        this(defaultVoice, defaultMinutes, defaultFormat, shortsEnabled, shortsCount, burnCaptions, upscaleImages,
+                musicVolume, publishDay, publishTime, publishZone, channelBrief, hostMascot, fairUseClips,
+                clipSharePercent, null);
+    }
 
     public static final int DEFAULT_CLIP_SHARE = 100;
     public static final int MAX_CLIP_SHARE = 100;
@@ -38,6 +49,14 @@ public record Preferences(
     /** The talking channel logo pops in during the video (on unless switched off). */
     public boolean hostEnabled() {
         return hostMascot == null || hostMascot;
+    }
+
+    /**
+     * The masked character (the man in the hoodie) takes over a few shots: off unless switched on. The channel's
+     * callouts over the film take those moments instead.
+     */
+    public boolean maskedHostEnabled() {
+        return maskedHost != null && maskedHost;
     }
 
     public double musicGainOffsetDb() {

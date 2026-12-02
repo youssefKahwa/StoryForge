@@ -18,11 +18,15 @@ public class VoiceCatalog {
     }
 
     /**
-     * NVIDIA Magpie voices (free API, expressive, with emotion variants) through the human delivery engine, then the
-     * local Kokoro voices. "magpie:Jason" is the fast-recap narrator the owner chose.
+     * NVIDIA Magpie voices (free API, expressive, with emotion variants) through the human delivery engine, the Azure
+     * neural voices (free F0 tier, once AZURE_SPEECH_KEY is in .env; Magpie Jason narrates until then), then the local
+     * Kokoro voices. "magpie:Jason" is the fast-recap narrator the owner chose.
      */
     private static final List<Voice> VOICES = List.of(
             new Voice("magpie:Jason", "Jason (expressive)", "male", "American, NVIDIA Magpie", "A"),
+            new Voice("azure:en-US-AndrewMultilingualNeural", "Andrew (natural)", "male", "American, Azure", "A"),
+            new Voice("azure:en-US-BrianMultilingualNeural", "Brian (natural)", "male", "American, Azure", "A"),
+            new Voice("azure:en-US-DavisNeural", "Davis (warm)", "male", "American, Azure", "A-"),
             new Voice("magpie:Leo", "Leo (expressive)", "male", "American, NVIDIA Magpie", "A-"),
             new Voice("magpie:Ray", "Ray (expressive)", "male", "American, NVIDIA Magpie", "A-"),
             new Voice("magpie:Aria", "Aria (expressive)", "female", "American, NVIDIA Magpie", "A-"),
@@ -75,11 +79,13 @@ public class VoiceCatalog {
         }
         Path file = samplesDir.resolve("voice_" + id.replaceAll("[^A-Za-z0-9_+-]", "_") + ".wav");
         if (!Files.isRegularFile(file)) {
-            if (id.startsWith("magpie:")) {
-                media.speak(TALKING_SAMPLE, "magpie", id.substring("magpie:".length()), 1.0,
+            String engine = com.storyforge.orchestrator.provider.tts.DeliveryTtsProvider.engine(id);
+            if (!"kokoro".equals(engine)) {
+                media.speak(TALKING_SAMPLE, engine,
+                        com.storyforge.orchestrator.provider.tts.DeliveryTtsProvider.voiceName(id), 1.0,
                         properties.narration().lang(), "hype", properties.narration().deliveryPace(),
-                        properties.narration().withBreaths(), Map.of(),
-                        "sample", file);
+                        properties.narration().withBreaths(), Map.of(), "sample", file,
+                        properties.narration().flowing());
             } else {
                 media.tts(List.of(Scene.Segment.text(SAMPLE_TEXT, false)), id, properties.narration().speed(),
                         properties.narration().lang(), file);

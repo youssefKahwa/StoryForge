@@ -38,8 +38,11 @@ import tools.jackson.databind.json.JsonMapper;
 public class DeliveryTtsProvider implements TtsProvider {
 
     /** Part of the cache key: bump it when the delivery engine changes, so old takes are not reused. */
-    static final String ENGINE_VERSION = "delivery-v1";
+    static final String ENGINE_VERSION = "delivery-v2";
     static final String MAGPIE = "magpie:";
+    static final String AZURE = "azure:";
+    /** When an Azure voice cannot be used (no key yet), the narrator the owner chose before. */
+    static final String AZURE_FALLBACK = "magpie:Jason";
 
     private static final Logger log = LoggerFactory.getLogger(DeliveryTtsProvider.class);
 
@@ -70,6 +73,11 @@ public class DeliveryTtsProvider implements TtsProvider {
     @Override
     public String resolveVoice(String requested) {
         String voice = requested != null ? requested : narration.voice();
+        if (isAzure(voice) && !media.azureReady()) {
+            log.warn("The Azure voice is unavailable (AZURE_SPEECH_KEY / region, or the API); this run is narrated "
+                    + "with {}", AZURE_FALLBACK);
+            voice = AZURE_FALLBACK;
+        }
         if (isMagpie(voice) && !media.magpieReady()) {
             log.warn("The Magpie voice is unavailable (key, library or NVIDIA API); this run is narrated with {}",
                     narration.fallback());
@@ -86,9 +94,8 @@ public class DeliveryTtsProvider implements TtsProvider {
     @Override
     public double synthesize(Scene scene, Path outputWav, double speedFactor, String voice) {
         String chosen = voice != null ? voice : narration.voice();
-        boolean magpie = isMagpie(chosen);
-        String engine = magpie ? "magpie" : "kokoro";
-        String name = magpie ? chosen.substring(MAGPIE.length()) : chosen;
+        String engine = engine(chosen);
+        String name = voiceName(chosen);
         double sceneSpeed = scene.speed() > 0 ? scene.speed() : 1.0;
         double speed = Math.round(narration.speed() * sceneSpeed * speedFactor * 1000) / 1000.0;
         List<Map<String, Object>> items = items(scene);
@@ -96,13 +103,14 @@ public class DeliveryTtsProvider implements TtsProvider {
         String mood = mood(scene.tone(), scene.emotion());
         Path cached = cacheDir.resolve(hash(String.join("|", ENGINE_VERSION, engine, name, String.valueOf(speed),
                 String.valueOf(narration.deliveryPace()), String.valueOf(narration.withBreaths()), narration.lang(),
-                mood, json.writeValueAsString(items), json.writeValueAsString(lexicon))) + ".wav");
+                mood, String.valueOf(narration.flowing()), json.writeValueAsString(items),
+                json.writeValueAsString(lexicon))) + ".wav");
         try {
             if (!Files.isRegularFile(cached)) {
                 Files.createDirectories(cacheDir);
                 MediaSvcClient.Speech speech = media.speak(items, engine, name, speed, narration.lang(), mood,
                         narration.deliveryPace(), narration.withBreaths(), lexicon, scene.id() + ":" + speedFactor,
-                        cached);
+                        cached, narration.flowing());
                 log.info("Scene {} voiced by {} {}: {} thoughts, {} takes{}", scene.id(), engine, name,
                         speech.chunks(), speech.takes(), speech.issues().isEmpty() ? "" : ", issues " + speech.issues());
             }
@@ -115,6 +123,21 @@ public class DeliveryTtsProvider implements TtsProvider {
 
     static boolean isMagpie(String voice) {
         return voice != null && voice.startsWith(MAGPIE);
+    }
+
+    static boolean isAzure(String voice) {
+        return voice != null && voice.startsWith(AZURE);
+    }
+
+    /** The media-svc engine for a voice id: "magpie:Jason" -> magpie, "azure:en-US-..." -> azure, else kokoro. */
+    public static String engine(String voice) {
+        return isMagpie(voice) ? "magpie" : isAzure(voice) ? "azure" : "kokoro";
+    }
+
+    /** The engine's own voice name: the id without its "magpie:" / "azure:" prefix. */
+    public static String voiceName(String voice) {
+        return isMagpie(voice) ? voice.substring(MAGPIE.length())
+                : isAzure(voice) ? voice.substring(AZURE.length()) : voice;
     }
 
     /** The scene in script order: words (as said), mood switches, held beats and pauses. */

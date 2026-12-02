@@ -268,12 +268,22 @@ public class AudioMixStage implements StageWorker {
         }
         try {
             Alignment alignment = files.read(Stage.ALIGN, "alignment.json", Alignment.class);
-            return HostPlanner.clearOf(HostPlanner.appearances(alignment.words(), alignment.durationSec()),
-                    characterSpans(files));
+            List<double[]> busy = new ArrayList<>(characterSpans(files));
+            busy.addAll(overlaySpans(files, Overlay.CALLOUT));
+            return HostPlanner.clearOf(HostPlanner.appearances(alignment.words(), alignment.durationSec()), busy);
         } catch (RuntimeException e) {
             log.warn("Talking logo skipped: {}", e.getMessage());
             return List.of();
         }
+    }
+
+    /** Where overlays of this kind are on screen (the logo bubble keeps clear of the callouts, which show the logo). */
+    private static List<double[]> overlaySpans(com.storyforge.orchestrator.artifact.RunFiles files, String kind) {
+        if (!files.exists(Stage.VISUAL_PLAN, VisualPlanStage.OVERLAYS)) {
+            return List.of();
+        }
+        return files.read(Stage.VISUAL_PLAN, VisualPlanStage.OVERLAYS, new TypeReference<List<Overlay>>() { }).stream()
+                .filter(o -> kind.equals(o.kind())).map(o -> new double[] {o.start(), o.end()}).toList();
     }
 
     /** Where the masked character is on screen. */
@@ -344,6 +354,14 @@ public class AudioMixStage implements StageWorker {
         List<SoundPlan.SfxCue> cues = new ArrayList<>();
         if (!files.exists(Stage.VISUAL_PLAN, VisualPlanStage.SHOTLIST)) {
             return cues;
+        }
+        // Headlines rise with a soft swoosh; the channel's callout pops in like the logo.
+        for (double[] span : overlaySpans(files, Overlay.HEADLINE)) {
+            addSound(cues, "swoosh_soft", SWOOSH_ID, span[0] + 0.15, -27, "headline " + span[0]);
+        }
+        for (double[] span : overlaySpans(files, Overlay.CALLOUT)) {
+            addSound(cues, "whoosh_fast", SWOOSH_ID, span[0] + 0.1, -26, "callout " + span[0]);
+            addSound(cues, "pop", POP_ID, span[0] + 0.35, -22, "callout " + span[0]);
         }
         for (ShotList.Shot shot : files.read(Stage.VISUAL_PLAN, VisualPlanStage.SHOTLIST, ShotList.class).shots()) {
             if (shot.animation() == null) {

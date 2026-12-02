@@ -27,7 +27,8 @@ export const FilmLook = () => {
   const y = Math.floor(random(`gy-${frame}`) * TILE);
   return (
     <AbsoluteFill style={{ pointerEvents: 'none' }}>
-      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.55) 100%)' }} />
+      {/* A light vignette: at 0.55 it stacked with the fast lane's and dark scenes went murky (run 198). */}
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 60%, rgba(0,0,0,0.3) 100%)' }} />
       {tile && (
         <AbsoluteFill
           style={{

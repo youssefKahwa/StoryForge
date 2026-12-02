@@ -399,9 +399,10 @@ public class FilmClipFinder {
             args.addAll(List.of("-ss", fmt(part.from()), "-t", fmt(part.seconds()), "-i",
                     segment.source().file().toString()));
             graph.append(f("[%d:v]", inputs)).append(index.bars(segment.source(), dir))
-                    .append(watermark(segment.source())).append("hqdn3d=1.5:1.5:4:4,scale=").append(width).append(':')
-                    .append(height).append(":force_original_aspect_ratio=increase,crop=").append(width).append(':')
-                    .append(height).append(',').append(look(segment.brightness()))
+                    .append(watermark(segment.source())).append(denoise(segment.soft())).append("scale=")
+                    .append(width).append(':').append(height).append(":force_original_aspect_ratio=increase,crop=")
+                    .append(width).append(':').append(height).append(',')
+                    .append(look(segment.brightness(), segment.soft()))
                     .append("fps=30,setsar=1,setpts=PTS-STARTPTS").append(f("[m%d];", inputs));
             inputs++;
         }
@@ -443,12 +444,39 @@ public class FilmClipFinder {
     }
 
     /**
-     * A light grade so 1990s and 2000s footage sits well next to today's videos: dark moments are lifted a little
-     * (the darker, the more, within limits), then a touch of contrast, colour and sharpness.
+     * Where the grade brings a moment's mean brightness (on FootageIndex's 0-255 grey scale, video range 16-235):
+     * about a bright TV image. Run 198 sat at 44 on average, more than half its frames under 40.
      */
-    static String look(double brightness) {
-        double gamma = Math.min(1.32, Math.max(1, Math.pow(46 / Math.max(brightness, 10), 0.33)));
-        return f("eq=gamma=%.2f:contrast=1.04:saturation=1.08,unsharp=5:5:0.55:5:5:0,", gamma);
+    static final double TARGET_BRIGHTNESS = 100;
+    static final double MAX_GAMMA = 1.9;
+
+    /**
+     * The exposure lift that brings a moment's mean brightness to {@link #TARGET_BRIGHTNESS}: gamma keeps black
+     * black and white white and only opens the mid-tones, so the darker the moment, the stronger (up to
+     * {@link #MAX_GAMMA}); a moment already bright enough is left alone.
+     */
+    static double gamma(double brightness) {
+        double b = Math.min(0.99, Math.max(0.02, (brightness - 16) / 219));
+        double target = (TARGET_BRIGHTNESS - 16) / 219;
+        if (b >= target) {
+            return 1;
+        }
+        return Math.min(MAX_GAMMA, Math.max(1, Math.log(b) / Math.log(target)));
+    }
+
+    /** Denoise before scaling: low-resolution copies (soft) need more, or the lift and sharpening show the noise. */
+    static String denoise(boolean soft) {
+        return soft ? "hqdn3d=2.5:2.5:6:6," : "hqdn3d=1.5:1.5:4:4,";
+    }
+
+    /**
+     * The grade, the same on every moment so the video has one look: the exposure lift, a touch of contrast and
+     * colour, cool shadows and warm highlights (a light cinematic balance), and sharpness (more on soft copies).
+     * The renderer adds nothing on top (FastLane.GRADES is neutral for clips).
+     */
+    static String look(double brightness, boolean soft) {
+        return f("eq=gamma=%.2f:contrast=1.03:saturation=1.12,colorbalance=rs=-0.02:bs=0.04:rh=0.03:bh=-0.03,"
+                + "unsharp=5:5:%.2f:5:5:0,", gamma(brightness), soft ? 0.9 : 0.5);
     }
 
     /**

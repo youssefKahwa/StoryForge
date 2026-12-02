@@ -322,6 +322,36 @@ class FootagePlannerTest {
     }
 
     @Test
+    void aLongShotShowsAtLeastTwoMomentsAndTheFirstPlaysAtMostSixtyPercent() {
+        // Moment 3 alone (5.9 s) could cover the 5 s shot; run 198 held such pictures for 5 s and more.
+        Choice choice = new FootagePlanner(library(), 2).choose(new Need("s1", 0, 5), picks(3, 4)).orElseThrow();
+        assertThat(choice.moments()).containsExactly(3, 4);
+        assertThat(choice.parts().get(0).seconds()).isLessThanOrEqualTo(5.6 * FootagePlanner.FIRST_SHARE + 1e-9);
+        assertThat(choice.seconds()).isCloseTo(5.6, org.assertj.core.data.Offset.offset(0.01));
+    }
+
+    @Test
+    void aMontageGivesTheOtherMomentsTheRestOrFallsBackToPlainShares() {
+        var close = org.assertj.core.data.Offset.offset(1e-9);
+        Need need = new Need("s1", 0, 5);
+        // Equal moments: the plain shares already keep the first under 60%.
+        List<Double> even = FootagePlanner.shares(need, List.of(5.9, 5.9));
+        assertThat(even.get(0)).isCloseTo(2.8, close);
+        assertThat(even.get(1)).isCloseTo(2.8, close);
+        // A long first moment would take 3.9 s of 5.6: it is held to 60%, the second takes the rest.
+        List<Double> montage = FootagePlanner.shares(need, List.of(5.9, 2.5));
+        assertThat(montage.get(0)).isCloseTo(3.36, close);
+        assertThat(montage.get(1)).isCloseTo(2.24, close);
+        // The other moment is far too short for the rest: every moment takes the same share of the shot.
+        List<Double> plain = FootagePlanner.shares(need, List.of(5.9, 0.5));
+        assertThat(plain.get(0) / 5.9).isCloseTo(plain.get(1) / 0.5, close);
+        // A short shot is no montage: plain shares.
+        List<Double> single = FootagePlanner.shares(new Need("s2", 0, 3), List.of(2.0, 2.0));
+        assertThat(single.get(0)).isCloseTo(1.8, close);
+        assertThat(single.get(1)).isCloseTo(1.8, close);
+    }
+
+    @Test
     void aWholeVideoNeverBreaksTheRules() {
         List<Segment> library = library();
         FootagePlanner planner = new FootagePlanner(library, 2);

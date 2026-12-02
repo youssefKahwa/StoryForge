@@ -6,6 +6,7 @@ import com.storyforge.orchestrator.format.FormatDefinition;
 import com.storyforge.orchestrator.format.FormatRegistry;
 import com.storyforge.orchestrator.model.Alignment;
 import com.storyforge.orchestrator.model.MapPin;
+import com.storyforge.orchestrator.model.Overlay;
 import com.storyforge.orchestrator.model.RealMedia;
 import com.storyforge.orchestrator.provider.geo.WikidataGeo;
 import com.storyforge.orchestrator.sound.BeatGrid;
@@ -82,16 +83,14 @@ public class VisualPlanStage implements StageWorker {
         ShotDirector.Result directed = director.direct(context, context.run().topicTitle(), scenes, alignment, plan,
                 style);
         RunOverrides overrides = context.files().overrides();
-        ShotList animated = motion.animate(context, scenes, alignment,
+        com.storyforge.orchestrator.visual.MotionDirector.Result animated = motion.animate(context, scenes, alignment,
                 applyRevisions(directed.shots(), overrides, style));
-        ShotList shots = onTheBeat(context, animated);
-        java.util.Set<String> plain = shots.shots().stream().filter(s -> s.animation() == null).map(Shot::id)
-                .collect(java.util.stream.Collectors.toSet());
+        ShotList shots = onTheBeat(context, animated.shots());
         Map<String, RealMedia> real = new HashMap<>(directed.realMedia());
         Map<String, Integer> perScene = new HashMap<>();
         for (Shot shot : shots.shots()) {
             String key = shotKey(shot.sceneId(), perScene.merge(shot.sceneId(), 1, Integer::sum));
-            if (overrides.shots().containsKey(key)) {
+            if (overrides.shots().containsKey(key) || shot.animation() != null) {
                 real.remove(shot.id());
             }
         }
@@ -106,10 +105,64 @@ public class VisualPlanStage implements StageWorker {
         context.files().write(Stage.VISUAL_PLAN, REAL_MEDIA, real);
         context.files().write(Stage.VISUAL_PLAN, MAPS, maps);
         context.files().write(Stage.VISUAL_PLAN, BIBLE, directed.bible());
-        // An overlay never sits on an animation, nor on a shot an animation took over.
-        context.files().write(Stage.VISUAL_PLAN, OVERLAYS, directed.overlays().stream()
-                .filter(o -> o.shotId() == null || plain.contains(o.shotId())).toList());
+        context.files().write(Stage.VISUAL_PLAN, OVERLAYS, overlays(shots, directed.overlays(), animated.callouts()));
         context.files().write(Stage.VISUAL_PLAN, SHOTLIST, shots);
+    }
+
+    static final double HEADLINE_LEAD = 0.2;
+    static final double HEADLINE_SECONDS = 3.2;
+    static final double CALLOUT_LEAD = 0.3;
+    static final double CALLOUT_SECONDS = 3.6;
+
+    /**
+     * Everything drawn over the film, in time order, never two at once and never on an animation:
+     * <ol>
+     *   <li>the director's own overlays (places, quotes, years);</li>
+     *   <li>the headlines: a shot's key phrase in big letters over the moving film (they replaced the full-screen
+     *   text cards that interrupted run 198 every 25 s);</li>
+     *   <li>the callouts: the channel's logo with a short tag at an opinion or a question to the viewer (they replaced
+     *   the masked host).</li>
+     * </ol>
+     */
+    static List<Overlay> overlays(ShotList shots, List<Overlay> directed,
+                                  List<com.storyforge.orchestrator.visual.MotionDirector.Callout> callouts) {
+        Map<String, Shot> byId = new HashMap<>();
+        shots.shots().forEach(s -> byId.put(s.id(), s));
+        List<Overlay> out = new ArrayList<>();
+        for (Overlay overlay : directed) {
+            Shot shot = overlay.shotId() == null ? null : byId.get(overlay.shotId());
+            if (overlay.shotId() == null || shot != null && shot.animation() == null) {
+                out.add(overlay);
+            }
+        }
+        for (Shot shot : shots.shots()) {
+            if (shot.text() == null || shot.text().isBlank() || shot.animation() != null || shot.graphic()) {
+                continue;
+            }
+            double from = shot.start() + HEADLINE_LEAD;
+            double to = Math.min(from + HEADLINE_SECONDS, shots.durationSec());
+            if (out.stream().noneMatch(o -> o.overlaps(from, to))) {
+                out.add(new Overlay(Overlay.HEADLINE, shot.id(), round(from), round(to), shot.text(), null));
+            }
+        }
+        for (var callout : callouts) {
+            Shot shot = byId.get(callout.shotId());
+            if (shot == null || shot.animation() != null) {
+                continue;
+            }
+            double from = shot.start() + CALLOUT_LEAD;
+            double to = Math.min(from + CALLOUT_SECONDS, shots.durationSec());
+            if (out.stream().noneMatch(o -> o.overlaps(from, to))) {
+                out.add(new Overlay(Overlay.CALLOUT, shot.id(), round(from), round(to), callout.label(),
+                        callout.text()));
+            }
+        }
+        out.sort(java.util.Comparator.comparingDouble(Overlay::start));
+        return out;
+    }
+
+    private static double round(double seconds) {
+        return Math.round(seconds * 1000) / 1000.0;
     }
 
     /** Cuts inside a scene move onto the music's beat when one is close (the music is known before the mix). */

@@ -27,12 +27,19 @@ public class MediaSvcLauncher {
     private final boolean needed;
     /** The free NVIDIA key (from .env) handed to media-svc for the Magpie voice; never logged. */
     private final String nvidiaKey;
+    /** The Azure Speech key and region (from .env, free F0 tier) for the Azure voices; never logged. */
+    private final String azureKey;
+    private final String azureRegion;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private Process process;
 
-    public MediaSvcLauncher(StoryForgeProperties properties, @Value("${NVIDIA_API_KEY:}") String nvidiaKey) {
+    public MediaSvcLauncher(StoryForgeProperties properties, @Value("${NVIDIA_API_KEY:}") String nvidiaKey,
+                            @Value("${AZURE_SPEECH_KEY:}") String azureKey,
+                            @Value("${AZURE_SPEECH_REGION:}") String azureRegion) {
         this.config = properties.mediaSvc();
         this.nvidiaKey = nvidiaKey == null ? "" : nvidiaKey.strip();
+        this.azureKey = azureKey == null ? "" : azureKey.strip();
+        this.azureRegion = azureRegion == null ? "" : azureRegion.strip();
         StoryForgeProperties.Providers providers = properties.providers();
         this.needed = "kokoro".equals(providers.tts()) || "delivery".equals(providers.tts())
                 || "whisper".equals(providers.alignment()) || properties.sound().enabled();
@@ -87,6 +94,10 @@ public class MediaSvcLauncher {
                 builder.environment().put("PYTHONIOENCODING", "utf-8");
                 if (!nvidiaKey.isEmpty()) {
                     builder.environment().put("NVIDIA_API_KEY", nvidiaKey);
+                }
+                if (!azureKey.isEmpty() && !azureRegion.isEmpty()) {
+                    builder.environment().put("AZURE_SPEECH_KEY", azureKey);
+                    builder.environment().put("AZURE_SPEECH_REGION", azureRegion);
                 }
                 process = builder.start();
                 log.info("Starting media-svc ({})", config.url());

@@ -220,8 +220,13 @@ class MockPipelineE2ETest {
         RunFiles files = artifacts.forRun(id);
         List<Overlay> overlays = files.read(Stage.VISUAL_PLAN, VisualPlanStage.OVERLAYS,
                 new TypeReference<List<Overlay>>() { });
-        assertThat(overlays).extracting(Overlay::title).containsExactly("Shore");
-        assertThat(overlays.get(0).subtitle()).isEqualTo("three in the morning");
+        List<Overlay> directed = overlays.stream()
+                .filter(o -> !Overlay.HEADLINE.equals(o.kind()) && !Overlay.CALLOUT.equals(o.kind())).toList();
+        assertThat(directed).extracting(Overlay::title).containsExactly("Shore");
+        assertThat(directed.get(0).subtitle()).isEqualTo("three in the morning");
+        // The script's on-screen line rides on the film as a headline (no full-screen card since V6).
+        assertThat(overlays).filteredOn(o -> Overlay.HEADLINE.equals(o.kind())).extracting(Overlay::title)
+                .contains("A different hand");
         ShotList shots = files.read(Stage.VISUAL_PLAN, VisualPlanStage.SHOTLIST, ShotList.class);
         assertThat(shots.shots().get(0).prompt()).contains("lighthouse beam going out");
         assertThat(files.readText(Stage.ASSEMBLE, "edl.json")).contains("\"overlays\"", "Shore");

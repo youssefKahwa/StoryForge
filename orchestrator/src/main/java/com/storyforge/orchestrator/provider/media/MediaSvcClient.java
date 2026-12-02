@@ -59,7 +59,15 @@ public class MediaSvcClient {
     public Speech speak(List<Map<String, Object>> items, String engine, String voice, double speed, String lang,
                         String mood, double pace, boolean breaths, Map<String, Map<String, String>> lexicon,
                         String seed, Path out) {
+        return speak(items, engine, voice, speed, lang, mood, pace, breaths, lexicon, seed, out, false);
+    }
+
+    /** flow: keep each whole thought as the voice said it (see media-svc delivery.py, FLOW_CHUNK_WORDS). */
+    public Speech speak(List<Map<String, Object>> items, String engine, String voice, double speed, String lang,
+                        String mood, double pace, boolean breaths, Map<String, Map<String, String>> lexicon,
+                        String seed, Path out, boolean flow) {
         Map<String, Object> body = new java.util.HashMap<>();
+        body.put("flow", flow);
         body.put("items", items);
         body.put("engine", engine);
         body.put("voice", voice);
@@ -80,11 +88,20 @@ public class MediaSvcClient {
 
     /** Can the Magpie voice be used right now (key, client library, NVIDIA API)? */
     public boolean magpieReady() {
+        return check("/magpie/check");
+    }
+
+    /** Can an Azure voice be used right now (AZURE_SPEECH_KEY and region set, API answering)? */
+    public boolean azureReady() {
+        return check("/azure/check");
+    }
+
+    private boolean check(String path) {
         try {
             if (!launcher.healthy()) {
                 launcher.ensureRunning();
             }
-            JsonNode response = client.get().uri("/magpie/check").retrieve().body(JsonNode.class);
+            JsonNode response = client.get().uri(path).retrieve().body(JsonNode.class);
             return response != null && response.path("ok").asBoolean(false);
         } catch (RestClientException e) {
             return false;

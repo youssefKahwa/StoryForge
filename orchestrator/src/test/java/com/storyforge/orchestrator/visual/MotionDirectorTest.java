@@ -126,9 +126,38 @@ class MotionDirectorTest {
     }
 
     @Test
-    void aboutOneAnimationEveryTwoMinutes() {
-        assertThat(MotionDirector.wanted(600)).isEqualTo(5);
-        assertThat(MotionDirector.wanted(480)).isEqualTo(4);
-        assertThat(MotionDirector.wanted(1500)).isEqualTo(6);
+    void calloutsRideOnTheFilmAfterTheHookKeepTheirDistanceAndAvoidAnimations() {
+        MotionGraphic board = MotionDirector.clean(draft("a", "chain", "One", "Two", "Three"));
+        ShotList shots = new ShotList(600, List.of(
+                shot("hook", "01", "detail", 8, 11),
+                shot("f1", "02", "detail", 60, 63),
+                shot("f2", "02", "detail", 80, 83),
+                shot("f3", "03", "detail", 120, 123),
+                shot("anim", "04", "kinetic_text", 200, 206).withAnimation(board),
+                shot("f4", "04", "detail", 207, 210),
+                shot("map", "05", "map", 300, 303)));
+        var answer = new MotionDirector.Answer(List.of(), List.of(
+                new MotionDirector.CalloutDraft("hook", "my take", "Too early"),
+                new MotionDirector.CalloutDraft("f2", "hot take", "Too close to the first one"),
+                new MotionDirector.CalloutDraft("f1", "my take", "He was never real"),
+                new MotionDirector.CalloutDraft("f3", "your call?", "Hero or villain?"),
+                new MotionDirector.CalloutDraft("f4", "be honest", "Right after the animation"),
+                new MotionDirector.CalloutDraft("map", "tell me", "Not on a map"),
+                new MotionDirector.CalloutDraft("ghost", "tell me", "Unknown shot"),
+                new MotionDirector.CalloutDraft("f1", "", "No label")));
+
+        List<MotionDirector.Callout> out = MotionDirector.callouts(shots, answer);
+
+        assertThat(out).extracting(MotionDirector.Callout::shotId).containsExactly("f1", "f3");
+        assertThat(out).extracting(MotionDirector.Callout::label).containsExactly("MY TAKE", "YOUR CALL?");
+        assertThat(MotionDirector.callouts(shots, new MotionDirector.Answer(List.of()))).isEmpty();
+    }
+
+    @Test
+    void aboutOneAnimationEveryTwoAndAHalfMinutes() {
+        assertThat(MotionDirector.wanted(600)).isEqualTo(4);
+        assertThat(MotionDirector.wanted(480)).isEqualTo(3);
+        assertThat(MotionDirector.wanted(1500)).isEqualTo(5);
+        assertThat(MotionDirector.wanted(60)).isEqualTo(1);
     }
 }

@@ -52,7 +52,8 @@ public final class TransitionPlanner {
 
     private static final double CHAPTER_TOLERANCE = 0.35;
     private static final double MIN_ENERGETIC_GAP = 6;
-    private static final double PACE_GAP = 14;
+    /** A scene change gets a whip or a whoosh-zoom at least this often (14 s felt slow on run 198). */
+    private static final double PACE_GAP = 10;
     /** Normal sentence gaps are ~0.4-0.6 s; only a deliberate pause before a reveal is longer. */
     private static final double REVEAL_PAUSE = 0.7;
     /** A shake-and-boom is special: at most one every 40 s. */

@@ -135,10 +135,21 @@ class FootageIndexTest {
     }
 
     @Test
-    void darkMomentsAreLiftedWithinLimitsAndBrightOnesAreNot() {
-        assertThat(FilmClipFinder.look(80)).contains("gamma=1.00");
-        assertThat(FilmClipFinder.look(46)).contains("gamma=1.00");
-        assertThat(FilmClipFinder.look(22)).contains("gamma=1.28");
-        assertThat(FilmClipFinder.look(2)).contains("gamma=1.32");
+    void darkMomentsAreLiftedTowardsABrightImageAndBrightOnesAreNot() {
+        // Video-range grey: 100 is the target, so 120 is left alone and 80 is opened up a little.
+        assertThat(FilmClipFinder.look(120, false)).contains("gamma=1.00");
+        assertThat(FilmClipFinder.look(100, false)).contains("gamma=1.00");
+        assertThat(FilmClipFinder.look(80, false)).contains("gamma=1.28");
+        // Run 198's average (44) and anything darker get the strongest lift, never more.
+        assertThat(FilmClipFinder.look(44, false)).contains("gamma=1.90");
+        assertThat(FilmClipFinder.look(2, false)).contains("gamma=1.90");
+    }
+
+    @Test
+    void softCopiesGetMoreDenoiseAndSharpness() {
+        assertThat(FilmClipFinder.look(100, true)).contains("unsharp=5:5:0.90");
+        assertThat(FilmClipFinder.look(100, false)).contains("unsharp=5:5:0.50");
+        assertThat(FilmClipFinder.denoise(true)).isEqualTo("hqdn3d=2.5:2.5:6:6,");
+        assertThat(FilmClipFinder.look(100, false)).contains("colorbalance=");
     }
 }

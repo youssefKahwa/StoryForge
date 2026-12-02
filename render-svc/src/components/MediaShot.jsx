@@ -56,14 +56,17 @@ const Footage = ({ shot, src, durationInFrames }) => {
     <AbsoluteFill style={{ overflow: 'hidden' }}>
       <OffthreadVideo src={src} muted style={{
         width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${scale})`,
-        filter: 'saturate(0.85) contrast(1.08) brightness(0.95)',
+        filter: 'saturate(0.95) contrast(1.02)',
       }} />
       <Credit text={shot.credit} />
     </AbsoluteFill>
   );
 };
 
-/** Fair-use trailer moment: full screen like a film channel, muted, slowly pushed in, credited in the corner. */
+/**
+ * Fair-use trailer moment: full screen like a film channel, muted, slowly pushed in, credited in the corner. No filter:
+ * the clip was graded once when it was cut (exposure, contrast, colour); a second contrast here darkened run 198.
+ */
 const FilmClip = ({ shot, src, durationInFrames }) => {
   const frame = useCurrentFrame();
   const scale = interpolate(frame, [0, Math.max(1, durationInFrames)], [1.0, 1.08], {
@@ -73,7 +76,6 @@ const FilmClip = ({ shot, src, durationInFrames }) => {
     <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#000' }}>
       <OffthreadVideo src={src} muted style={{
         width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${scale})`,
-        filter: 'contrast(1.08) saturate(0.95)',
       }} />
       <Credit text={shot.credit} />
     </AbsoluteFill>

@@ -422,9 +422,12 @@ public class AssetsStage implements StageWorker {
         return prompt.startsWith(prefix) ? prompt.substring(prefix.length()) : prompt;
     }
 
-    /** The masked host's short "talking" moments (opinions, questions to the viewer), if the owner keeps it on. */
+    /**
+     * The masked host's short "talking" moments (opinions, questions to the viewer), only if the owner switches him
+     * on (off by default since run 198: the channel's callouts over the film take those moments).
+     */
     private Map<String, Path> hostMoments(StageContext context, ShotList shots, Set<String> taken) {
-        if (!preferences.get().hostEnabled() || !characterHost.available()) {
+        if (!preferences.get().maskedHostEnabled() || !characterHost.available()) {
             return Map.of();
         }
         try {

@@ -48,13 +48,15 @@ class ShotPlannerTest {
     }
 
     @Test
-    void placesAPatternInterruptAtLeastEverySixtySeconds() {
+    void placesAHeadlineOnTheFilmAtLeastEverySixtySecondsAndNeverAFullScreenCard() {
         Fixture fixture = fixture(30, 30);
         ShotList plan = new ShotPlanner(RULES).plan(fixture.scenes, fixture.alignment, STYLE, 1);
 
+        assertThat(plan.shots()).noneMatch(shot -> ShotType.isInterrupt(shot.type()));
         double last = 0;
         for (Shot shot : plan.shots()) {
-            if (ShotType.isInterrupt(shot.type())) {
+            if (shot.text() != null) {
+                assertThat(shot.graphic()).isFalse();
                 assertThat(shot.start() - last).isLessThanOrEqualTo(60);
                 last = shot.start();
             }
@@ -63,13 +65,22 @@ class ShotPlannerTest {
     }
 
     @Test
-    void cutsOnPhraseBoundariesAndUsesOnscreenTextForKineticShots() {
+    void theScriptsOnscreenLineBecomesAHeadlineOnlyAfterTheHook() {
+        // Scenes of about 8.4 s; on-screen lines in scenes 2, 5 and 8. Scene 2's comes before 30 s and scene 8's
+        // within 30 s of scene 5's, so only "On screen 4" is shown.
+        Fixture fixture = fixture(8, 20);
+        List<Shot> shots = new ShotPlanner(RULES).plan(fixture.scenes, fixture.alignment, STYLE, 1).shots();
+
+        assertThat(shots).filteredOn(shot -> shot.text() != null).extracting(Shot::text)
+                .containsExactly("On screen 4");
+    }
+
+    @Test
+    void cutsOnPhraseBoundaries() {
         Fixture fixture = fixture(2, 20);
         List<Shot> shots = new ShotPlanner(RULES).plan(fixture.scenes, fixture.alignment, STYLE, 1).shots();
 
         assertThat(shots.get(0).type()).isEqualTo(ShotType.ESTABLISHING);
-        assertThat(shots).filteredOn(shot -> ShotType.KINETIC_TEXT.equals(shot.type()))
-                .extracting(Shot::text).contains("On screen 1");
         assertThat(shots).filteredOn(shot -> !shot.graphic())
                 .allSatisfy(shot -> assertThat(shot.prompt()).startsWith("painterly"));
         List<Double> phraseEnds = new ArrayList<>();
