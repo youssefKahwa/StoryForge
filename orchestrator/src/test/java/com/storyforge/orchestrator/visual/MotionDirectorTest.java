@@ -62,7 +62,7 @@ class MotionDirectorTest {
         ShotList shots = new ShotList(600, List.of(
                 shot("a", "01", "kinetic_text", 5, 11),
                 shot("b", "02", "kinetic_text", 100, 106),
-                shot("c", "03", "kinetic_text", 150, 156),
+                shot("c", "03", "kinetic_text", 130, 136),
                 shot("d", "04", "kinetic_text", 260, 266)));
         var answer = new MotionDirector.Answer(List.of(
                 draft("a", "chain", "One", "Two", "Three"),
@@ -166,10 +166,30 @@ class MotionDirectorTest {
     }
 
     @Test
-    void aboutOneAnimationEveryTwoAndAHalfMinutes() {
-        assertThat(MotionDirector.wanted(600)).isEqualTo(4);
-        assertThat(MotionDirector.wanted(480)).isEqualTo(3);
-        assertThat(MotionDirector.wanted(1500)).isEqualTo(5);
+    void aboutOneAnimationEverySeventyFiveSeconds() {
+        assertThat(MotionDirector.wanted(600)).isEqualTo(8);
+        assertThat(MotionDirector.wanted(480)).isEqualTo(6);
+        assertThat(MotionDirector.wanted(1500)).isEqualTo(MotionDirector.MAX_ANIMATIONS);
         assertThat(MotionDirector.wanted(60)).isEqualTo(1);
+    }
+
+    @Test
+    void claudesStrongestPicksWinWhenTwoAreTooCloseOrThereAreMoreThanWanted() {
+        // A 2-minute video wants 2. Claude ranks "c" first; "b" is too close to it; "a" and "d" are spares.
+        ShotList shots = new ShotList(120, List.of(
+                shot("a", "01", "detail", 20, 26),
+                shot("b", "02", "detail", 50, 56),
+                shot("c", "02", "detail", 70, 76),
+                shot("d", "03", "detail", 110, 116)));
+        var answer = new MotionDirector.Answer(List.of(
+                draft("c", "chain", "One", "Two", "Three"),
+                draft("b", "list", "One", "Two", "Three"),
+                draft("a", "evidence", "One", "Two", "Three"),
+                draft("d", "chain", "One", "Two", "Three")));
+
+        ShotList out = MotionDirector.apply(shots, answer, List.of(), Map.of());
+
+        assertThat(out.shots().stream().filter(s -> s.animation() != null).map(Shot::id))
+                .containsExactly("a", "c");
     }
 }

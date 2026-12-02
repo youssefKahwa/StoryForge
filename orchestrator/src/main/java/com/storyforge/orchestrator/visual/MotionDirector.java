@@ -68,8 +68,11 @@ public class MotionDirector {
 
     /** The film hook keeps the opening. */
     static final double NO_ANIMATION_BEFORE = 15;
-    static final double MIN_GAP_SECONDS = 90;
-    static final double MAX_SHARE = 0.08;
+    /** The owner liked the animations of run 199 and asked for more: at least this far apart, at most this share. */
+    static final double MIN_GAP_SECONDS = 45;
+    static final double MAX_SHARE = 0.14;
+    static final double SECONDS_PER_ANIMATION = 75;
+    static final int MAX_ANIMATIONS = 10;
     /** An animation needs time to build; a shorter card takes over the next shots of the same scene. */
     static final double MIN_SECONDS = 5;
     static final double MAX_SECONDS = 9;
@@ -90,11 +93,11 @@ public class MotionDirector {
     }
 
     /**
-     * About one per 2.5 minutes, at most 5: 4 for a 10-minute video. They are the video's only full-screen moments now
-     * (no text cards, no masked host), so they stay special.
+     * About one every 75 s, at most {@link #MAX_ANIMATIONS}: 8 for a 10-minute video. They are the video's only
+     * full-screen moments (no text cards, no masked host), placed where the narration explains something.
      */
     static int wanted(double durationSec) {
-        return (int) Math.max(1, Math.min(5, Math.round(durationSec / 150.0)));
+        return (int) Math.max(1, Math.min(MAX_ANIMATIONS, Math.round(durationSec / SECONDS_PER_ANIMATION)));
     }
 
     /**
@@ -190,11 +193,21 @@ public class MotionDirector {
             return shots;
         }
         Map<String, Shot> byId = shots.shots().stream().collect(Collectors.toMap(Shot::id, Function.identity()));
-        List<Draft> drafts = answer.graphics().stream()
-                .filter(d -> d.shot() != null && byId.containsKey(d.shot()) && candidate(byId.get(d.shot()))
-                        && clean(d) != null)
-                .sorted(Comparator.comparingDouble(d -> byId.get(d.shot()).start())).toList();
         int max = wanted(shots.durationSec());
+        // Claude lists the strongest first (plus spares): keep the best that are far enough apart, in time order.
+        List<Draft> picked = new ArrayList<>();
+        for (Draft draft : answer.graphics()) {
+            if (draft == null || draft.shot() == null || !byId.containsKey(draft.shot())
+                    || !candidate(byId.get(draft.shot())) || clean(draft) == null || picked.size() >= max) {
+                continue;
+            }
+            double start = byId.get(draft.shot()).start();
+            if (picked.stream().allMatch(p -> Math.abs(byId.get(p.shot()).start() - start) >= MIN_GAP_SECONDS)) {
+                picked.add(draft);
+            }
+        }
+        List<Draft> drafts = picked.stream()
+                .sorted(Comparator.comparingDouble(d -> byId.get(d.shot()).start())).toList();
         double budget = shots.durationSec() * MAX_SHARE;
         List<Shot> list = new ArrayList<>(shots.shots());
         Set<String> absorbed = new HashSet<>();
