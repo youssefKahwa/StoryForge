@@ -7,7 +7,8 @@ Put every secret in `C:\Users\anasa\OneDrive\Desktop\StoryForge\.env` (never in 
 
 ## 1. Windows power settings (2 min). Required.
 A run takes 1–2 hours of CPU. On battery Windows slows it about 10×, and sleep pauses it.
-The app already blocks sleep while a run is active, but closing the lid can still suspend it.
+The app blocks sleep and keeps the screen on while a run is active (this PC uses Modern Standby, which sleeps when
+the screen turns off), but closing the lid can still suspend it.
 
 - Keep the charger plugged in during a run.
 - Settings → System → Power & battery → **Power mode: Best performance**.
@@ -80,6 +81,21 @@ moments your main inspiration video showed.
 
 Your talking logo: `assets/channel/DownRightTalkingMouth.mp4` is used automatically (Settings → Preferences →
 "Talking logo host" to switch it off). Replace the file with another logo video of the same layout to change it.
+
+## 4c. Sound packs (10 min). Optional.
+Downloaded sound effect packs give the transitions, hits and animation ticks a more designed sound than Freesound.
+1. Download **Earshot SFX** (free, by film sound designer Paul Urmson):
+   https://nicholasjudy567.itch.io/the-designers-choice-earshot → **Download Now** → "No thanks, just take me to the
+   downloads". It is about 650 MB of AIFF files.
+2. Unzip it into `C:\Users\anasa\storyforge-data\library\sfx-packs\earshot\` (the `License.txt` goes there too).
+3. Ask Claude to read the licence. If it allows use in monetized YouTube videos, Claude writes `pack.json` in that
+   folder:
+   ```
+   {"approved": true, "name": "Earshot SFX", "license": "<what the licence allows>", "credit": "Earshot SFX by Paul Urmson"}
+   ```
+   Without an approved `pack.json` the pack is never used.
+4. The next run indexes it once (a few minutes) and uses it for whooshes, hits, risers, clicks, pops and glitches.
+Any other pack works the same way, in its own folder.
 
 ## 5. How the app runs: only when you open it
 StoryForge is not a server that stays on. You start it when you want a video (once a week, or 2–3 times), give the

@@ -10,7 +10,9 @@ video per week. Everything runs on free providers (see `docs/DECISIONS.md`, ADR-
 orchestrator/   Spring Boot 4 (JDK 17): state machine, stage workers, providers, QA gate, REST API
 dashboard/      Gatsby 5 + React 18 + antd 5 + Redux Saga + react-intl (dark theme with a light toggle)
 media-svc/      Python FastAPI: narration (Magpie via the NVIDIA key, Kokoro fallback), Whisper timing, yt-dlp
-render-svc/     Remotion: the long video, Shorts and thumbnails (copied to ~/.storyforge/render-svc before a render)
+                (transcripts with the "most replayed" curve, YouTube search, a channel's usual views)
+render-svc/     Remotion: the long video (with the motion kit of animated explainers), Shorts and thumbnails
+                (copied to ~/.storyforge/render-svc before a render)
 prompts/        versioned prompt templates (front matter: version, tier)
 config/formats/ format plugins: beat sheet + style bible
 docker-compose.yml  PostgreSQL 16
@@ -23,9 +25,11 @@ JDK 17, Node 22, FFmpeg on PATH, Docker Desktop (optional: the `h2` profile work
 ## Weekly use
 1. `.\scripts\start.ps1` (charger plugged in). It builds the dashboard if needed, starts everything and opens
    http://localhost:8080. Check **Settings → System check** is green.
-2. **New video → Quick start**: 1–3 inspiration links, a topic, or nothing → **Make my video**.
-3. After 1–2 hours, open the run → **Revise** tab to point at anything you want redone → **Publish kit** tab
-   (or the folder in `%USERPROFILE%\storyforge-data\exports`).
+2. **New video → Quick start**: 1–3 inspiration links (the first is the main video, the story we retell; the others
+   only add details), a topic, or nothing → **Make my video**. Keep the lid open while it works (the app keeps the
+   PC awake and the screen on).
+3. After 1–2 hours, open the run → **Revise** tab to point at anything you want redone → **Publish kit** and
+   **Growth** tabs (or the folder in `%USERPROFILE%\storyforge-data\exports`).
 
 4. Close the PowerShell window when you're done. StoryForge only runs while it's open; an unfinished video continues
    where it stopped the next time you start it.

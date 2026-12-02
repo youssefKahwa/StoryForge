@@ -378,3 +378,60 @@ curves (`render-svc/src/motion.js`: eased entrances, exits in about half the tim
   `inspirations/videos/`). `clip_match` 0.6 sees what it showed every ~10 s and takes those moments first when they
   fit. Calibration on run 133's main video: it shows mostly full-film scenes, so exact matching needs the owner's
   copy of the film in `library/films`; when the library holds under half of its footage, YouTube is searched wider.
+
+## ADR-033 V4: the script tells one main video's story (2026-11-15, owner request)
+- Run 165's script read like a list: "keep about 80% of the main video" squeezed a 24-minute video into 9 minutes of
+  points. The first link is now the main video (`InspirationService.mainUrl`); `inspire` 0.4 takes the blueprint,
+  story and voice from it only and the other videos give `extras`; channel plugs are never points.
+- Story spine (`outline` 1.1): the main video's timed transcript every 30 s with YouTube's "most replayed" stretches
+  (media-svc `/transcript` returns `heatmap`; `MainVideoReader` refetches old transcripts once). Beats carry moment,
+  question, turn ("But"/"So"), take and loop; `Outline.Spine` holds the arc, planted clues with their payoff and 3
+  hooks from 21 named formulas. What does not fit the runtime is dropped.
+- `script` 1.0, `rewrite` 0.6, `critique` 0.8: scenes not summary, the critic's `story_drive` and
+  `scenes_not_summary` must reach 7 (`Critique.MIN_STORY`). `SpokenCheck.cleanEnding` keeps one ask in the last scene.
+  The list-rhythm flag is advice only: on run 165 it could not tell scene-telling from a list.
+- Length: the outline's word budget uses the narrator's measured speed (`VoiceCalibration`); QA fails a long video
+  only under 8 minutes, missing the target is a warning.
+- The channel intro and outro were silently skipped (a Magpie voice sent to Kokoro's `/tts`): `ChannelIdents` now
+  voices them through `/speak`.
+- Growth: `GrowthResearch` reads YouTube's search suggestions (no key) and media-svc `/search`; `package` gets the
+  searched phrases and the competition; `package/growth.json` and the dashboard Growth tab.
+
+## ADR-034 V5: Claude's animated explainers, sound packs, Openverse, growth rules (2026-11-20, owner request)
+- Animations: Claude picks and fills a kit (owner's choice over Claude writing animation code: on-brand, no broken
+  renders, one call). render-svc `components/motion/MotionGraphic.jsx`: versus, chain, list, stat, timeline, evidence,
+  quote, merge, in the BiPath colors over the blurred footage. `direct_motion` 0.2 sees every shot after the hook
+  (text cards preferred; a film shot only for the strongest moments) and the spine's twist and plants; 4-6 per 10
+  minutes (owner's choice). `MotionDirector` validates, keeps them 90 s apart and under 8% of the runtime, lengthens a
+  moment to at least 5 s (up to 9) inside its scene, and times each item on its cue word with the last one readable
+  for 1.6 s. `ShotList.Shot.animation` / `Edl.EdlShot.animation`; `AudioMixStage` adds a swoosh and ticks.
+- Sound packs: `SoundPacks` indexes `library/sfx-packs/<pack>/` only when its `pack.json` says `"approved": true`
+  (written after reading the pack's licence) and serves transitions, hits and UI sounds before Freesound, never
+  ambience. Earshot SFX (royalty-free, itch.io) needs a browser download; ReelSFX could not be found.
+- Openverse photos (`RealMediaFinder.openverse`) after Commons and NASA: CC0, PDM and CC BY only (BY-SA would bind
+  the video, NC forbids monetizing), 1000 px wide and landscape, 24 h cache, at most 150 searches a day (anonymous
+  limit 200). Its audio is Freesound plus mostly non-commercial Jamendo music, so it is not used.
+- youtube-agent-skill (Jakeschincariol, MIT), rules ported: 21 hook formulas, the opening confirms the title, the
+  name in the first 40 characters, thumbnail text of at most 3 words, at most 2 capitalised words, 3 target searches in
+  the title or the first 2 description lines, at most 15 tags, chapters as 3-5 word promises, competitors by views ÷
+  their channel's median (media-svc `/channel`, 5 channels), one fix first, a posting week, Shorts of 20-55 s
+  (`GrowthAdvisor`, `TitleScorer`). Not ported: dead-air editing (generated voice), comment replies and retention
+  analysis (need a published channel).
+- True peak: run 166 was blocked at +2.24 dBTP although the mix peaked at -2.7 dBFS: each AAC encode of a brickwalled
+  mix overshoots. `ChannelIdents.encode` limits at 4x the sample rate (-2.5 dB ceiling) and
+  `FfmpegService.truePeakGuard` re-encodes the finished file's audio when it is over -1.2 dBTP: -1.36 dBTP at -14.33
+  LUFS.
+- Keep-awake: run 198's render stalled three times overnight in Modern Standby (Kernel-Power 506/507). `KeepAwake`'s
+  PowerShell loop had never worked: passed as a plain argument the quotes around "kernel32.dll" were lost, so the
+  type never compiled (its output was discarded). It now runs as `-EncodedCommand`, with the flags in decimal
+  (Windows PowerShell reads 0x80000003 as a negative Int32), and asks for the display too: on Modern Standby "system
+  required" alone does not stop the screen-off timer. The screen stays on during a run; closing the lid still
+  sleeps.
+- Black frames: run 198 was blocked on a black segment where a quote waited for its first word over a dark scene
+  (the backdrop is blurred and dimmed to 45%). The motion stage is a slate-blue glow in the middle instead of a dark
+  veil, and the quote marks show at once. A render is reused only for the same edit and the same render-svc sources
+  (`RenderProvider.codeVersion`), so a template fix renders again.
+- Render watchdog: render.mjs prints progress every 1% (it was 5% for a whole-video render): on battery a 5% step
+  took longer than the 10-minute stall limit and a working render was killed.
+- Target searches skip other intents (trailer, reaction, edit, scene, song...), and `package` 0.8 gets the 3 targets
+  to put word for word in a title or the hook line.

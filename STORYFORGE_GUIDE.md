@@ -18,9 +18,12 @@ This guide explains everything the app does, step by step, and everything it can
 | Film footage on almost every shot, no moment more than twice, AI pictures only when nothing else fits | Done, tested on run 133, committed |
 | Text cards over the film, smoother motion, Shots tab, one ask at the end of the script | Done, tested, committed |
 | Cuts on the music's beat, and your main video's own shot choices | Done, tested on run 133, committed |
+| V4: the script tells your main video's story (one main video, the others optional), intro and outro in the narrator's voice, Growth tab | Done, tested on runs 165 and 166, committed |
+| V5: Claude's animated explainers in the channel colors, sound packs, Openverse photos, YouTube growth rules, true-peak fix | Done, tested (run 166 and a kit demo), committed |
 
-What still needs you: put your own copy of the film in `storyforge-data\library\films\` (see section 6), and restart
-StoryForge once so the updated media-svc is used.
+What still needs you:
+- Put your own copy of the film in `storyforge-data\library\films\` (see section 6).
+- Download the Earshot SFX pack and unzip it into `storyforge-data\library\sfx-packs\earshot\` (see section 7.5).
 
 ---
 
@@ -29,16 +32,20 @@ StoryForge once so the updated media-svc is used.
 1. Plug in the charger, then run `.\scripts\start.ps1` in PowerShell from the StoryForge folder.
    It builds what is needed, starts everything and opens **http://localhost:8080**.
 2. **New video → Quick start**: paste 1–3 YouTube links and/or a topic (for example "Movie Fight Club") and click
-   **Make my video**. You can also give nothing and the app picks a topic.
+   **Make my video**. The **first link is the main video**: its story is the one we retell. The other links are
+   optional and only add details. You can also give nothing and the app picks a topic.
 3. Watch the progress page. It shows the percentage, the current step, what's left and the expected finish time.
 4. When it's done, open the run:
    - **Revise** tab: point at anything you want redone (a scene, a picture, the narration, the music, the title).
    - **Publish kit** tab: video, Shorts, thumbnails, title, description, tags.
+   - **Growth** tab: what to fix first, the best titles, what people search, the competition, a posting week.
    - The same files are in `C:\Users\<you>\storyforge-data\exports\<date>-<title>\`.
 5. Close the PowerShell window when you're done. An unfinished video continues where it stopped the next time you
    start the app.
 
-A 10-minute video takes about 2 to 2.5 hours on this PC. Most of that time is spent rendering.
+A 10-minute video takes about 2 to 2.5 hours on this PC. Most of that time is spent rendering. While it works the
+app keeps Windows awake and the screen on (this PC's Modern Standby would otherwise sleep when the screen turns off),
+but closing the lid still puts the PC to sleep and stalls the render: keep it open.
 
 ---
 
@@ -65,37 +72,54 @@ step, not from zero. Answers from the AI are cached, so a rerun does not spend y
 
 | # | Step (as shown on the progress page) | What happens |
 |---|---|---|
-| 0 | *(before the run)* Reading your links | Downloads the transcripts of your 1–3 videos (or transcribes them with Whisper). The AI reads them all and writes the **blueprint** (their running order, every point, opinion, joke and question) and their **voice** (how they talk). |
+| 0 | *(before the run)* Reading your links | Downloads the transcripts of your 1–3 videos with their timings (or transcribes them with Whisper), and the main video's "most replayed" curve. The AI writes the **blueprint** (its running order and points), the **story** and the **voice** from the **main video only**; the other videos only give **extras** (facts, examples). |
 | 1 | Getting the topic ready | Takes your topic, your links' ideas or a topic idea. |
 | 2 | Choosing the angle | Picks the best angle and title promise for our version. |
 | 3 | Researching sources | Searches the web (Claude WebSearch/WebFetch) and builds a fact file: claims with sources, dates, numbers, quotes, "wow facts". At least 8 sources. |
-| 4 | Planning the chapters | Builds the outline. With links, it follows **your videos' order and points**. Without links, it uses the format's beats (hook, context, recap, analysis…). |
+| 4 | Planning the chapters | With a main video, builds a **story spine** (see section 5): its order, its best moments (the most replayed first), one scene per beat, clues planted for the twist, 3 hooks. Without links, it uses the format's beats (hook, context, recap, analysis…). The word budget comes from the narrator's measured speed. |
 | 5 | Writing the script | Writes the full narration in **StoryForge Markup** (scenes, tone, pauses, picture ideas, sound cues, music mood). |
-| 6 | Reviewing and polishing | A separate AI critic scores the script (hook, clarity, pacing, facts, **human voice**…). If too low, it is rewritten (up to the limit), then trimmed to the exact length. |
+| 6 | Reviewing and polishing | A separate AI critic scores the script (hook, clarity, pacing, facts, **human voice**, **story drive**, **scenes not summary**…). If too low, it is rewritten (up to the limit), then trimmed to the exact length, and the last scene is cleaned of extra asks. |
 | 7 | Recording the narration | The Magpie voice "Jason" (free NVIDIA key) records each scene like a person talking: one thought per take, the best of up to 3 takes, pauses by meaning, a light mic polish. Without the key, a local Kokoro voice reads it. |
 | 8 | Syncing words to the voice | Finds the exact time of every word (for cuts, captions, punch-ins and the talking logo). |
-| 9 | Planning every shot | The "director": cuts the narration into shots of 3–6 s, writes a picture prompt per shot, decides which shots get a real photo, real footage or a map, and writes the on-screen texts. Cuts inside a scene move onto the music's beat when one is close. |
+| 9 | Planning every shot | The "director": cuts the narration into shots of 3–6 s, writes a picture prompt per shot, decides which shots get a real photo, real footage or a map, and writes the on-screen texts. Claude then picks 4–6 moments for **animated explainers** (see 7.3). Cuts inside a scene move onto the music's beat when one is close. |
 | 10 | Finding photos, footage and pictures | Gets every visual: film footage, real media, AI pictures only when nothing else fits (see section 6). |
 | 11 | Mixing music and sound | Music per scene (ducked under the voice), sound cues, transition sounds, loudness to YouTube's -14 LUFS. |
-| 12 | Rendering the video | Remotion draws every frame (1920×1080, 30 fps) with all the edit effects (see section 7). |
-| 13 | Quality checks | Automatic checks: resolution, sound level, sync, black frames, length, every shot has a picture, sources, licenses, originality (no copied sentences), footage share, footage shown more than twice, AI share, empty-looking shots. It also makes the pages of the **Shots** tab. |
-| 14 | Packaging | Title, description with chapters and sources, tags, 3 thumbnails, 3 Shorts, export folder. |
+| 12 | Rendering the video | Remotion draws every frame (1920×1080, 30 fps) with all the edit effects (see section 7), then the channel intro (after the hook) and outro are added and the sound's peaks are checked. |
+| 13 | Quality checks | Automatic checks: resolution, sound level, sync, black frames, length (a long video fails only under 8 minutes; missing the target length is a warning), every shot has a picture, sources, licenses, originality (no copied sentences), footage share, footage shown more than twice, AI share, empty-looking shots. It also makes the pages of the **Shots** tab. |
+| 14 | Packaging | Title, description with chapters and sources, tags, 3 thumbnails, 3 Shorts, export folder, and the **Growth** report (real YouTube searches, the competition, a checklist). |
 | 15–17 | Schedule, publish, learn | Prepares the upload (private first, you can veto). Uploading needs your YouTube OAuth set up (not done yet). |
 
 ---
 
-## 5. How the script is written (v3)
+## 5. How the script is written (v4)
 
-What you asked for: "read carefully what my links say and do something like that, not robotic".
+What you asked for: "a story about the film that keeps the viewer watching, not a random video talking", built from
+**one main video** (the first link).
 
-- **Reading your links**: the AI reads every transcript fully and extracts:
-  - **Blueprint**: 5–9 parts in their exact order, with every point they make. For Fight Club this included the
-    furniture vs yearly phone upgrade comparison, "people there truly listen", "don't copy Tyler", the empty-gun
-    store scene, and the flop and then the DVD success.
+- **Reading your links**: the AI reads the transcripts and extracts, from the **main video only**:
+  - **Blueprint**: its parts in their exact order, with their points.
+  - **Story**: what happens, in order.
   - **Voice**: for example "a film fanatic who has watched it several times, fast and excited, tells the viewer to
     focus, jokes about daily life, invites disagreement".
-- **Outline**: follows the blueprint order and covers all its points. Plot recap stays under 40%; the rest is takes
-  and analysis.
+  - The other links only give **extras** (facts, examples, takes), never parts or order. Channel plugs (the creator's
+    Instagram, other channels, sponsors) are never kept.
+- **Story spine (the outline)**: Claude sees the main video every 30 seconds with a ★ where YouTube's "most replayed"
+  curve shows viewers came back. It keeps its order and its best moments (the most replayed first) and **drops what
+  does not fit our length** instead of squeezing everything in. Each of the 6–10 beats has:
+  - a **moment** of the film told as a scene;
+  - the **question** it makes the viewer ask;
+  - one **take** (our opinion);
+  - the **turn** into the next beat, starting with "But" or "So", never "And then";
+  - the **loop** that pulls the viewer on.
+
+  The spine also holds the arc (setup, inciting moment, escalation, twist, ending), the **clues planted** early for
+  the twist and where they pay off, and **3 hooks**. Each hook comes from a different named formula (21 of them, from
+  youtube-agent-skill), and its first sentence confirms what the title promises. Chapter titles are 3–5 word
+  promises.
+- **Story rules**: scenes, not summary (present tense, one concrete moment per beat, then the reaction); the want and
+  the stakes early; plants paid off; about 2/3 story and 1/3 commentary; every chapter opens a question and ends on a
+  new one. The critic scores **story drive** and **scenes not summary** too; under 7 sends the script back for a
+  rewrite.
 - **Script rules**:
   - It is written as a person talking to one viewer: "you", "I", contractions, opinions said as opinions, reactions,
     questions, humor, and the plot told like a story in the present tense.
@@ -107,11 +131,11 @@ What you asked for: "read carefully what my links say and do something like that
     runs of short fragments, and the script is rewritten when it finds them.
   - **The ending**: the big question from the start gets its answer, then **one** ask (a question for the comments or
     a related story to watch next). Never "like, subscribe and follow me" and never "thanks for watching": the
-    subscribe button is already on screen.
+    subscribe button is already on screen. After the critique, the last scene is cleaned automatically: extra asks,
+    social media plugs and closers like "in conclusion" are removed, the final question or tease is kept.
 - **Facts**: real-world facts (dates, money, names) must come from the researched sources. Plot events must match the
   story. Opinions are free.
-- **Close adaptation, not translation**: same story, same order, same points, same energy, but our own English
-  sentences. Their sentences are never translated line by line. Why:
+- **Close adaptation, not translation**: same story, same order, same energy, but our own English sentences. Their sentences are never translated line by line. Why:
   1. A translated script is still the other creator's work.
   2. YouTube's monetization review rejects "reused" or "inauthentic" content, and that review is exactly what you
      need to pass to earn money.
@@ -157,7 +181,8 @@ The goal is to never show an empty screen, and to use as much real material as p
    - QA lists the footage share and any repeats, and the description credits the sources. A Content ID claim is still
      possible; watch the **Shots** tab before publishing.
 3. **Real photos**: Wikimedia Commons (public domain or CC licenses, with attribution), then NASA (public domain),
-   then Pixabay photos.
+   then **Openverse** (Flickr, museums, rawpixel and more: CC0, public domain and CC BY only, credited; no key, up to
+   150 searches a day), then Pixabay photos.
 4. **Real footage**: Pixabay videos (landscape only, cleaned), Wikimedia Commons video, and Pexels if you ever get a
    key.
 5. **AI pictures**, only for the shots that nothing above could fill (on a film video that is usually 1-3 shots):
@@ -224,6 +249,24 @@ the words than that.
 - Fonts and colors match your BiPath logo: white and sky blue, bold extruded titles, snow particles.
 - **Chapter cards** at each new chapter. **Kinetic text** (a key phrase over the shot before it, film footage
   included, slowed down, blurred and dimmed) about once a minute.
+- **Animated explainers (v5)**: 4–6 moments a video (about one every two minutes) become a short animation in the
+  channel's colors over the blurred footage. Claude picks the moments where a graphic explains better than film and
+  writes the words; every piece appears on the word the narrator says it, with a soft swoosh and quiet ticks. The kit:
+
+  | Template | For |
+  |---|---|
+  | versus | the big idea as a contrast ("Painkiller or cure?") |
+  | chain | cause and effect, a spiral |
+  | list | rules or points, ticked or struck out |
+  | stat | one striking number, counting up |
+  | timeline | dates or an order of events |
+  | evidence | the twist's payoff: clue cards on a board joined by red string |
+  | quote | a line read word for word, with who said it |
+  | merge | two that turn out to be one (NARRATOR + TYLER → ONE MAN) |
+
+  Rules: never in the first 15 seconds (the film hook stays), at least 90 s apart, at most 8% of the video. A short
+  moment takes over the next shots of its scene so the animation has time to build. The run's **Shots** tab lists
+  them. A demo of every template is in `examples\v5\motion_kit_demo.mp4`.
 - **Overlays** checked against the narration: dates, places ("VENICE, ITALY / SEPTEMBER 10, 1999"), numbers, quotes.
 - Captions can be burned in (Settings). A captions file (`captions.srt`) is always exported.
 
@@ -238,13 +281,22 @@ Settings.
   - Comes from your library `storyforge-data\library\music\<mood>\` (royalty-free tracks).
   - A mood is chosen per scene and ducked under the voice.
   - Volume is set in Settings (off, low, normal, high).
-- **Sound cues** from the script (for example a clock tick on "insomniac"), the transition sounds above, and the
-  punch-in clicks.
-- **Final loudness**: -14 LUFS with true peak under -1 dB (YouTube standard).
+- **Sound cues** from the script (for example a clock tick on "insomniac"), the transition sounds above, the
+  punch-in clicks and the animations' swooshes and ticks.
+- **Sound packs (v5)**: packs you download (Earshot SFX, ...) go into `storyforge-data\library\sfx-packs\<pack>\`.
+  A pack is used only after its licence was read and a `pack.json` saying `"approved": true` was put in its folder
+  (ask Claude to check it). Then it comes before Freesound for whooshes, hits, risers, clicks, pops and glitches,
+  found by the words in its file names; its licence goes into the credits. Ambience beds still come from Freesound.
+- **Final loudness**: -14 LUFS with true peak under -1 dB (YouTube standard). Each AAC encode of a tightly limited mix
+  pushes the peaks up, so the intro/outro join limits them at 4× the sample rate, and the finished file is checked and
+  fixed before QA (run 166 went from +2.2 to -1.4 dB with the same loudness).
 
 ### 7.6 Rendering
 - Remotion renders in Chrome with several tabs. The number of tabs follows your free RAM, and on battery it uses 2
   tabs.
+- **Channel intro and outro**: a 5-second intro right after the opening scene (the hook plays first) and a 17-second
+  outro, both in the video's narrator voice ("Every story has two paths. This is BiPath."), made once per voice and
+  cached in `library\ident\`.
 - If Chrome runs out of memory, the render retries automatically with fewer tabs.
 - A 6-minute video took about 55 minutes on this PC, so expect about 90 minutes for 10 minutes.
 
@@ -261,6 +313,25 @@ Settings.
 - `description.txt`: hook, **chapters with timestamps**, sources, credits for photos, footage and clips.
 - `tags.txt`, `captions.srt`, `publish_kit.md` (title options and the checklist).
 - QA report: `runs\<n>\qa\qa_report.html`.
+- **Growth** report (`runs\<n>\package\growth.json`, shown in the **Growth** tab). Its parts:
+  - **The one fix to make first.**
+  - **Titles** ranked with their reasons. They score higher when:
+    - they use a phrase people really search;
+    - the name sits in the first 40 characters (the mobile feed);
+    - the opening sentence confirms them;
+    - they have at most 2 words in capitals.
+  - **What people search**: YouTube's own search suggestions, no key.
+  - **The 3 target searches**: the most typed searches that fit the video (a "trailer" or "reaction" search is
+    skipped). The writer is told to use each in a title or the first description line, and each is then checked
+    there.
+  - **The competing videos**: ranked by how far each beat its own channel's usual views, because those titles are
+    the ones that worked.
+  - **Tags**: at most 15.
+  - **A checklist**: the intro after the hook, the thumbnail text in 3 words or less, 3+ chapters as 3–5 word
+    promises, 8+ minutes, one ask.
+  - **A posting week**: the video on day 1, the Shorts on days 2, 4 and 6, a community post on day 3.
+
+  These rules come from youtube-agent-skill (MIT). Shorts are at least 20 seconds.
 
 ---
 
@@ -286,9 +357,11 @@ picture quota resets).
 - **Home**: all runs with their status and a live progress column.
 - **New video**: Quick start (links, topic or nothing), or the step-by-step wizard (choose the angle and length
   yourself).
-- **Run page**: live progress (steps, %, time left, finish time), video player, Revise, Publish kit, **Shots** (one
-  frame of every shot with what is said under it: green is film footage, red an AI picture), QA report, costs
-  (always $0).
+- **New video**: the first field is the **main video (the story we follow)**; the other links are **extra videos
+  (optional, details only)**. Left empty, the first link is the main video.
+- **Run page**: live progress (steps, %, time left, finish time), video player, Revise, Publish kit, **Growth**,
+  **Shots** (the animated explainers, then one frame of every shot with what is said under it: green is film footage,
+  red an AI picture), QA report, costs (always $0).
 - The theme is dark by default; the sun/moon button in the header switches between dark and light.
 - **Topics**: topic ideas generated for your channel, and seed topics.
 - **Settings**:
@@ -308,11 +381,14 @@ picture quota resets).
 
 | Service | Used for | Key | Limit |
 |---|---|---|---|
-| Claude Code (your Pro subscription) | Thinking and writing: analysis, research, script, critic, director, describing and matching footage, reading your main video | your login | Pro quota (used sparingly, answers cached) |
+| Claude Code (your Pro subscription) | Thinking and writing: analysis, story spine, research, script, critic, director, the animations' words, describing and matching footage, reading your main video, packaging | your login | Pro quota (used sparingly, answers cached) |
 | NVIDIA free API | The narration voice (Magpie "Jason") | `NVIDIA_API_KEY` in `.env` | free tier (the app keeps under 35 requests a minute) |
 | Cloudflare Workers AI | AI pictures (FLUX.1-schnell) | `.env` (account ID + token) | ~165 pictures/day, reset 00:00 UTC |
 | Pixabay | Photos and footage | `PIXABAY_API_KEY` in `.env` | free, rate-limited (the app throttles) |
 | Wikimedia Commons, NASA, Wikidata | Real photos, video, map coordinates | none | free |
+| Openverse | More real photos (Flickr, museums, rawpixel...), CC0 / public domain / CC BY only | none | 200 searches/day without a key (the app uses at most 150) |
+| YouTube search suggestions + yt-dlp search | The Growth report: what people search, the competing videos, their channels' usual views | none | — |
+| Sound packs you download (Earshot SFX, ...) | Whooshes, hits, clicks, pops | none (licence checked first) | runs on your PC |
 | Kokoro (local) | Backup narration voice (when there is no NVIDIA key) | none | runs on your PC |
 | Whisper (local) | Transcripts, word timing, judging each voice take | none | runs on your PC |
 | yt-dlp | Reading your links, film footage, your main video's picture (only analysed, never shown) | none | — |
@@ -332,13 +408,14 @@ Secrets live only in `.env`, which is never committed to git. The Cloudflare tok
 - AI pictures never show a real person's identifiable face or a celebrity likeness. Realistic AI scenes switch on
   YouTube's "altered or synthetic content" label (this does not affect monetization).
 - Real photos and footage are only used with an allowed license (public domain, CC0, CC BY/BY-SA, Pixabay license),
-  with attribution in the description.
+  with attribution in the description. From Openverse only CC0, public domain and CC BY are taken: share-alike and
+  non-commercial terms never reach a monetized video.
 - Film footage is used as fair-use commentary: muted, under our narration, credited, each moment at most twice, with
   a share set by you (default 100%). The more footage, the more likely a Content ID claim; QA warns you.
 - No tricks to dodge Content ID (no mirroring or pitch shifting of our footage): that is against YouTube policy.
 - Your main inspiration video is only read (its words and what it shows), never copied into ours.
-- Music and sound effects: only licensed tracks from your library, CC0 recordings from Freesound, and sounds
-  generated by code.
+- Music and sound effects: only licensed tracks from your library, CC0 recordings from Freesound, sound packs whose
+  licence was read and approved, and sounds generated by code.
 - Long-form videos are at least 8 minutes, the minimum for mid-roll ads.
 
 ---
@@ -354,10 +431,13 @@ Secrets live only in `.env`, which is never committed to git. The Cloudflare tok
 | `storyforge-data\library\music\<mood>\` | Your music |
 | `storyforge-data\library\music-beats\` | The beat grid of each music track |
 | `storyforge-data\library\sfx\` | Generated sound effects |
+| `storyforge-data\library\sfx-bank\` | Freesound recordings, and the converted files of your sound packs (`packs\`) |
+| `storyforge-data\library\sfx-packs\<pack>\` | Sound packs you downloaded (used once their `pack.json` approves them) |
+| `storyforge-data\library\ident\` | The channel intro and outro, one per narrator voice |
 | `storyforge-data\library\trailers\<work>\` | The work's footage library (picture only), its moments (`moments.json`) and their descriptions (`catalog2.json`) |
 | `storyforge-data\library\films\` | Your own copies of films or episodes (title in the file name) |
 | `storyforge-data\cache\` | AI answers, pictures, voice (so reruns are free and fast) |
-| `docs\` | SPEC, PROGRESS, DECISIONS (every design choice, ADR-001 to ADR-032), OWNER_SETUP |
+| `docs\` | SPEC, PROGRESS, DECISIONS (every design choice, ADR-001 to ADR-034), OWNER_SETUP |
 
 ---
 
@@ -369,14 +449,19 @@ Secrets live only in `.env`, which is never committed to git. The Cloudflare tok
 - **One link could not be read**: the video continues with the other links. Transcripts are now reused, so a link
   already read is never transcribed again (v3).
 - **Render is slow**: plug in the charger and close Chrome tabs. On battery it is about 3× slower.
+- **"Remotion render stalled"**: usually the PC went to sleep (closing the lid does that even while the app keeps
+  Windows awake), or memory was very low just after it woke up. Open the run and click **Resume**; the render starts
+  again.
 - **System check is red**: follow the hint shown next to the item.
 
 ---
 
 ## 15. What's next
 
-1. Put your own copy of Fight Club in `storyforge-data\library\films\`, restart StoryForge, and make the next video:
-   the footage then comes from the whole film and follows your main video's choices exactly.
-2. Watch the **Shots** tab of that video before publishing.
-3. Optional: set up YouTube upload (OAuth) and Telegram notifications, and roll the Cloudflare token and the NVIDIA
+1. Download Earshot SFX (itch.io, free) into `storyforge-data\library\sfx-packs\earshot\` and ask Claude to check
+   its licence and approve it. Send the ReelSFX link if you want that pack too.
+2. Put your own copy of Fight Club in `storyforge-data\library\films\`: the footage then comes from the whole film
+   and follows your main video's choices exactly.
+3. Watch the **Shots** and **Growth** tabs of the next video before publishing.
+4. Optional: set up YouTube upload (OAuth) and Telegram notifications, and roll the Cloudflare token and the NVIDIA
    key (see `docs\OWNER_SETUP.md`).

@@ -100,9 +100,29 @@
   choices, matched exactly when the owner's film copy is in `library/films`, described by Claude otherwise.
 - Tests: 150 passing.
 
+### V4: a story from one main video, intro and outro, Growth (2026-11-15)
+- The first link is the main video; a story spine from its timed transcript and "most replayed" curve; scenes, plants
+  and payoffs; story scores in the critique; one ask at the end; intro and outro voiced again (ADR-033).
+- Run 165 re-run from assembly: intro at 0:33, outro added, 8.3 minutes, QA passed, packaged with Growth. Script A/B
+  on its inputs: 1,335 → 1,687 words, a cold open inside a moment, 6 planted clues paid off.
+- Run 166 (first full v4 video): 10.4 minutes, 4% AI pictures; blocked on true peak, fixed in V5.
+
+### V5: animated explainers, sound packs, Openverse, growth rules (2026-11-20)
+- The motion kit (8 templates) placed by Claude: on run 166 a versus, two chains and the evidence board on the
+  twist's payoff (`examples\v5\`). Sound packs behind a licence approval, Openverse photos, youtube-agent-skill rules
+  in packaging and the Growth tab, the true-peak guard (ADR-034).
+- Run 166 re-run from assembly: -1.36 dBTP at -14.33 LUFS, QA passed, packaged with 3 Shorts.
+- Run 198 (first full V5 video), completed: 10.4 minutes, 4 animations (versus, quote, chain, evidence board), 0.7%
+  AI pictures, -14.49 LUFS / -3.09 dBTP, QA passed, packaged with 3 Shorts and the Growth report (best title 13/15).
+  On the way it showed the keep-awake had never worked (Modern Standby stalls), a dark quote frame read as black,
+  a working render killed on battery by the stall watchdog, and off-intent target searches; all fixed (ADR-034).
+- Tests: 186 passing.
+
 ## Next
+- Owner: download Earshot SFX into `storyforge-data\library\sfx-packs\earshot\`, then have its licence checked and
+  approved; send the ReelSFX link.
 - Owner: put your own copy of the film in `storyforge-data\library\films\` for the Fight Club videos (exact main-video
-  matching and the whole film as footage); restart StoryForge so media-svc gets `/video`.
+  matching and the whole film as footage).
 - Owner steps in `docs/OWNER_SETUP.md` (roll the Cloudflare token and the NVIDIA key, YouTube client, Telegram).
 - First real YouTube upload test once the Google client exists.
 - M6: analytics pulls + retention-based learning.

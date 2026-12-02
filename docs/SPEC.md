@@ -226,7 +226,10 @@ Essays about films and series: themes, character arcs, symbolism, structure, why
 
 ### S4. Outline
 - Fill the Format's beat sheet with dossier material, and place the **re-hooks** (every 90–150 s) and **chapters**.
-- **Output:** `outline.json` with the duration budget per beat (word budget at ~150 words/min).
+- **With a main inspiration video:** a **story spine** from its timed transcript and YouTube's "most replayed" curve:
+  one scene per beat (moment, question, take, turn, loop), the arc, clues planted for the twist, 3 hooks from named
+  formulas (ADR-033).
+- **Output:** `outline.json` with the duration budget per beat (word budget at the narrator's measured speed).
 
 ### S5. Script
 - Write narration in **StoryForge Markup** (Section 7), scene by scene.
@@ -244,6 +247,8 @@ Essays about films and series: themes, character arcs, symbolism, structure, why
   - originality of angle
   - factual traceability
   - ending payoff
+  - human voice, spoken flow
+  - story drive, scenes not summary (each at least 7)
 - **Cold-read test:** the critic summarizes what the viewer knows at each minute and flags confusion or dead zones.
 - **Pass:** average ≥ 8 and hook ≥ 9. Otherwise rewrite (max 3 loops), then take the best version and flag it.
 - **Output:** `critique.json` plus the final `script.sfm.md`.
@@ -270,7 +275,9 @@ Essays about films and series: themes, character arcs, symbolism, structure, why
   - never more than 3 consecutive shots of the same type
   - a pattern interrupt (map, kinetic text, SFX hit, music change) at least every ~60 s
 - **Each shot has:** type, start/end, prompt (built from the Style Bible), motion, on-screen text, data (for maps and timelines).
-- **Output:** `shotlist.json`.
+- **Animated explainers:** Claude turns 4–6 moments into a motion-kit animation (versus, chain, list, stat, timeline,
+  evidence board, quote, merge), each item timed on its word (ADR-034).
+- **Output:** `shotlist.json` (and `motion.json` listing the animations).
 
 ### S10. Asset generation
 - **AI stills:** use the `ImageProvider` interface, with Style Bible prompts, character reference sheets and fixed seeds for consistency.
@@ -322,7 +329,7 @@ Essays about films and series: themes, character arcs, symbolism, structure, why
 - **Content:**
   - every scene rendered
   - shot coverage complete
-  - duration within ±10% of target
+  - a long video is at least 8 minutes (critical); duration within ±10% of target (warning)
 - **Factual:** all claims traceable to the dossier, no unresolved critic flags.
 - **Legal:**
   - every asset has a license or provenance record
@@ -332,10 +339,13 @@ Essays about films and series: themes, character arcs, symbolism, structure, why
 - **Output:** `qa_report.json` plus an HTML report on the dashboard.
 
 ### S14. Packaging
-- **Titles:** generate 10, score them (curiosity, clarity, ≤ 60 chars, keyword), keep the top 3.
+- **Titles:** generate 10, score them (curiosity, clarity, ≤ 60 chars, keyword in the first 40, a real searched
+  phrase, confirmed by the opening), keep the top 3.
+- **Growth report** (`growth.json`): real YouTube searches, 3 target searches, competitors by outlier score, a
+  checklist, the one fix first, a posting week (ADR-033, ADR-034).
 - **Thumbnail:**
   - Generate 6 concepts and render them (AI background + Remotion text layer).
-  - Claude's vision model scores them: readable at 160 px wide, ≤ 4 words, one focal subject, strong contrast, emotion.
+  - Claude's vision model scores them: readable at 160 px wide, ≤ 3 words, one focal subject, strong contrast, emotion.
   - Pick 1 plus 2 alternates.
 - **Description:**
   - hook line
