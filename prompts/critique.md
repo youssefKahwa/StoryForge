@@ -1,5 +1,5 @@
 ---
-version: 0.8.0
+version: 0.9.0
 tier: fast
 ---
 ## system
@@ -20,16 +20,22 @@ factual_traceability, ending_payoff, human_voice, spoken_flow, story_drive, scen
   caused by the one before, the main character's want and stakes clear early, the twist's clues planted before it
   (see the outline's "spine" when there is one). 6 or less when it is a sequence of topics or a "random video talking"
   that could be cut anywhere without losing anything.
-- scenes_not_summary: high when every scene tells a moment (where we are, what happens, a detail or a line) and the
-  commentary sits on that moment; 6 or less when scenes are lists of points or opinions read one after another.
+- scenes_not_summary: high when every scene LIVES a moment in the present tense (where we are, what happens, what the
+  characters say to each other acted out, a detail) and the commentary sits on that moment as a film-language
+  reading or a life lesson; 6 or less when scenes report events from a distance or are lists of points or opinions
+  read one after another.
 Calibration, use the whole scale:
 - 5 = a typical faceless AI channel. 7 = a solid mid-size channel. 8 = as good as a strong channel with a million
   subscribers. 9-10 = rare; only if you cannot find a single real problem in that dimension.
 - A score of 8 or more must be earned: if you flag a major problem in a dimension, that dimension is 7 or less.
-- hook: 8+ only if the first two sentences put us inside a striking moment of the story. Opening with a rating,
-  a spoiler warning, context or a definition is 6 at best. The first sentence must confirm the video's promise (what
-  the viewer clicked for), the film moment must be on screen within 20 seconds, and the video never opens with who
-  we are or a channel intro: any of these missing is a major flag and caps hook at 7.
+- hook (the first 30-45 seconds): 8+ only if ALL of these hold: the opening pulls the viewer in through their own
+  life (a question about it), an "imagine you..." that puts them inside the premise, or a real-world shock; we are
+  inside the film within 30 seconds; and it ends on a promise of the payoff that does not say what the payoff is.
+  Opening with a year, a rating, a director, "this film", context or a definition is 6 at best. Opening with who we
+  are or a channel intro is a major flag and caps hook at 7. Giving away the twist or the ending is a major flag and
+  caps hook at 5.
+- ending_payoff: 8+ only if the last scene pays off the big question, recaps the planted clues, gives the meaning or
+  a reversal, answers one objection a viewer would raise, asks one specific question and recommends one related film.
 - human_voice: high when it sounds like a real, passionate person talking to one viewer (contractions, opinions,
   reactions, questions, humor where it fits); 6 or less when it reads like an essay or AI narration.
 - spoken_flow: read it ALOUD in your head at speaking speed. High when it flows in breath groups (most sentences 8-18
@@ -50,8 +56,17 @@ Hunt for these and flag each one with the scene id (quote the line):
   or question in between. Major. Plain sentences that show one moment unfolding ("It's abandoned, filthy. Tyler works
   nights.") are a scene, and a run of short payoff beats ("The gas line. The father who left.") is a montage: neither
   is a list.
-- A twist that lands with no clue planted before it, or a chapter that ends without a question or a turn. Major.
-- More than one ask at the end, a channel plug (Instagram, other channels) or "thanks for watching". Major.
+- Spoiler: the twist or the ending revealed, or hinted by name, before the outline's payoff beat (in the hook, a
+  take, a chapter, an aside). Major.
+- Reporting instead of living: a scene told from a distance in the past tense ("He had met Tyler on a plane, who
+  told him...") where the characters' exchange could be acted out as it happens. Major.
+- A twist that lands with no clue planted before it, or with no recap of the clues after it, or a chapter that ends
+  without a question or a turn. Major.
+- An ending without the meaning or reversal, without an objection answered, or without a specific question (a vague
+  "what do you think?" does not count). Major. A "like, subscribe" list, a "next video" promise, a channel plug
+  (Instagram, other channels) or "thanks for watching". Major.
+- No film-language reading (colour, clothes, camera, sound, a detail people miss) and no life lesson anywhere in the
+  video. Minor.
 - Written-only structures: an aside between commas ("Fight Club, David Fincher's film, is..."), a colon or
   semicolon, a list of three or more names in one sentence, passive voice. Major when it breaks the flow.
 - Voice traps: digits, "$", "%", abbreviations, parentheses, homographs a voice may misread, slang a voice mangles

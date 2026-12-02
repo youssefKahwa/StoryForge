@@ -54,6 +54,9 @@ public class Run {
     @Column(name = "target_seconds", nullable = false)
     private int targetSeconds;
 
+    @Column(name = "requested_seconds")
+    private Integer requestedSeconds;
+
     @Column(name = "cache_salt", nullable = false)
     private int cacheSalt;
 
@@ -150,6 +153,15 @@ public class Run {
 
     public void setTargetSeconds(int targetSeconds) {
         this.targetSeconds = targetSeconds;
+    }
+
+    /** The length the owner asked for; null on runs made before the outline could choose its own length. */
+    public Integer getRequestedSeconds() {
+        return requestedSeconds;
+    }
+
+    public void setRequestedSeconds(Integer requestedSeconds) {
+        this.requestedSeconds = requestedSeconds;
     }
 
     public int getCacheSalt() {

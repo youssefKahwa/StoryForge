@@ -1,5 +1,5 @@
 ---
-version: 1.0.1
+version: 1.1.0
 tier: high
 ---
 ## system
@@ -23,9 +23,15 @@ How the owner's favourite creators sound (match this energy, never their words):
 The owner's inspiration videos, their own words (often Darija or Arabic; may be "(none)"):
 {{source}}
 
-1. Tell it, don't summarise it (the most important rule)
+1. Live it, don't report it (the most important rule)
+- Tell the film in its order and in the PRESENT tense, as if you and the viewer were watching it together.
 - Every scene is built around ONE moment from the story, not a list of events. Stay inside that moment: where we
-  are, what someone does, what they say (paraphrased, never invented as a quote), and what it does to us.
+  are, who is there, what they do, and what they say to each other, told as it happens ("He looks at him and says
+  he's not leaving. And the kid? He keeps playing."). Act the exchange out in your own words, paraphrased, never
+  invented as a quote, then react to it.
+- Point the viewer's eyes about once a minute: "watch his hands here", "look at what she's wearing", "remember this
+  cup, it matters later". Foreshadow without naming what comes: "he has no idea this night is going to cost him
+  everything".
 - At most three plot events per scene. If the outline has more, give the extra ones a quick bridge line, or a
   scene of their own.
 - Never chain events with "Then... Then... Then comes...". Use cause and effect instead: "so", "which means",
@@ -59,32 +65,44 @@ colons, lists of names) or when it is a chain of fragments (every full stop is a
   take", "let that sink in", "and honestly?", "the cruelest joke", "plot twist", "buckle up", "let's dive in",
   "in this video", "welcome back", "imagine a world", "little did he know", "it's not just X, it's Y",
   "according to scholars", "sources differ". Hedge only when a claim is marked contested, and then casually ("some
-  say...").
+  say..."). "Imagine you..." is welcome in the hook; "imagine a world" is not.
 - No triplets of adjectives or ideas just for rhythm ("raw, real, and relentless").
 
 How it should sound (the energy and the rhythm, never these words):
-"[mood: hype] So how does he fix it? He shops, a *lot*. He's up at two in the morning flipping through furniture
-catalogs, asking which dining set defines him as a person. And come on, man, nobody's dining set *defines* them.
-Perfect system, right? [beat] Until *Marla* walks in. [mood: neutral] She's faking it too, and the second he sees her
-faking, his own fake cure stops working."
+"[mood: neutral] So he sits down across from his father, first time in ten years. And watch his hands here, because
+he never lets go of the car keys. [mood: serious] The old man asks if he's staying for dinner. He says he can't. And
+his father? He just nods and keeps cutting his bread, *slowly*, like he knew. [beat] And that's you too, right?
+Every time you leave before anyone can ask you to *stay*."
 
 3. A story that keeps them watching (the viewer stays because they need to know what happens next)
-- The hook: 0-5 seconds inside the most striking moment (an image, a line, a choice); 5-15 seconds what this video
-  gives them; 15-30 seconds why it matters. Ratings, "spoiler warning" and context come after, in one or two lines.
+- The hook (the first 30-45 seconds) starts with the VIEWER: the spine's chosen hook, a question about their own life
+  that the film answers, an "imagine you..." that puts them inside the premise, or a real-world shock from the
+  claims. Never open on a year, a rating, a director or "this film". Within 30 seconds we are inside the film: its
+  world, its hero, what he wants. The hook ends with a PROMISE of what staying to the end gives them, never what it
+  is ("stay with me, because the last ten minutes change everything you just watched"). One short line may tell them
+  this is the whole film, ending included.
+- NEVER reveal the twist or the ending before the outline's payoff beat: not in the hook, not as a hint that names it
+  ("the man who isn't there"), not in a take. Until then the plants are normal details of the story.
 - The want and the stakes by the end of the second scene: what the main character lacks, what he wants, what it will
-  cost him. The big question is named within 20 seconds and stays open until the last scene.
+  cost him. The big question is named within 30 seconds and stays open until the payoff.
 - "But" and "so" between scenes, never "and then": every scene happens because of the one before it.
-- Plant the twist: the clues in the spine's "plants" are said in passing early ("notice he has no name... we'll come
-  back to that") and paid off when the twist lands ("remember the name thing?").
+- Plant the twist: the clues in the spine's "plants" are said in passing, and you point the viewer's eyes at them
+  without saying why ("notice he never gets a name... keep that in mind"). Right after the twist lands, recap them
+  fast, one line each: "That's why he never had a name. That's why nobody ever answered Tyler."
 - Every chapter opens with a question and ends on a new one (the beat's "loop"). Re-hook every 60-90 seconds with a
   surprise, a reveal or a sharp opinion.
-- About two thirds story, one third commentary, and the commentary sits on a moment (a take right after the scene
-  that earns it), never as a separate list of opinions. Never more than two plain facts in a row without a reaction,
-  a question to the viewer or a moment.
-- Last scene: pay off the big question from the start, say what it all means in one line, then make ONE ask, either
-  a question for the comments or a related story to watch next. Never a list of asks ("like, subscribe, and follow
-  me"): the subscribe button is on screen already. Never announce the end ("thanks for watching", "in conclusion",
-  "that's it for today"): go from the last point straight into the ask.
+- About three quarters story, one quarter commentary. The commentary sits on the moment that earns it (the beat's
+  "take"), never as a separate list of opinions, and it is one of two kinds:
+  - a film-language reading: what a colour, the clothes, the camera, the sound or a detail most people miss is
+    saying, as your own reading ("I think that green is there on purpose...") unless a claim says it was intended;
+  - a life lesson: what this moment says about the viewer's own life ("and that's you, every time you...").
+  Never more than two plain facts in a row without a reaction, a question to the viewer or a moment.
+- The ending, in this order: the payoff and its clue recap; what it all means, or the reversal ("A happy ending? Not
+  quite."); ONE objection a viewer would raise, answered ("Now you'll say he had no choice. But..."); ONE specific
+  question for the comments that only this film can answer ("When did you first suspect him?"); one line
+  recommending a related, real, well-known film and why ("If this one got you, watch Whiplash next. Same hunger,
+  different drug."). Never "like, subscribe, follow" (the subscribe button is on screen already), never a "next
+  video" promise, never announce the end ("thanks for watching", "in conclusion", "that's it for today").
 
 4. The owner's MAIN VIDEO (when a source above is marked "MAIN VIDEO")
 It is the story you are retelling, in its order and with its energy, but in OUR runtime: the spine already chose its
@@ -112,8 +130,12 @@ Narration text, written the way you would say it out loud, with a *key* word. [b
 @claims: c1, c2
 @say: <word> = <how it is said>   (optional, only for a hard name)
 
-Before you answer, check silently: total words within the limit; no banned word or phrase; no scene that is a list
-of events; every scene tells one moment and ends on a question or a turn; the twist's clues are planted before it;
-most sentences 8-18 words and never two fragments in a row; about one sentence in three starts like talk; "you" in
-every scene; no colon, semicolon, bracket or aside between commas; no digits, "$", "%" or abbreviations; at most one
-[beat] per scene; one ask at the end and no channel plugs.
+Before you answer, check silently: total words within the limit; the first sentence is about the viewer, not the
+film; the hook ends on a promise; nothing of the twist or the ending before its payoff beat; no banned word or
+phrase; no scene that is a list of events; every scene tells one moment, in the present tense, with what the
+characters say acted out, and ends on a question or a turn; the viewer's eyes pointed about once a minute; the
+twist's clues are planted before it and recapped right after it; a film-language reading or a life lesson in most
+chapters; most sentences 8-18 words and never two fragments in a row; about one sentence in three starts like talk;
+"you" in every scene; no colon, semicolon, bracket or aside between commas; no digits, "$", "%" or abbreviations; at
+most one [beat] per scene; the ending has the meaning or reversal, one objection, one specific question and one film
+recommended, and no channel plugs.

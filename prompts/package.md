@@ -1,5 +1,5 @@
 ---
-version: 0.8.0
+version: 0.9.0
 tier: fast
 ---
 ## system
@@ -51,13 +51,16 @@ Return:
 Give exactly 3 thumbnail concepts, each with a different emotional hook (mystery, danger, revelation).
 
 Titles: mix these proven shapes, each title a different shape, all honest about what the video shows:
+- the life question: "How Chasing Perfect Can Destroy You | Whiplash" (the viewer's life, then the film)
 - the hidden detail: "The Detail Everyone Missed in Fight Club"
 - the reversal: "Fight Club Is Not About Fighting"
-- the question: "Why Did Tyler Durden Really Exist?"
+- the question: "What Was Tyler Durden Really Selling?"
 - the stakes: "The Night 3 Lighthouse Keepers Vanished"
 - the personal take: "I Watched Fight Club 10 Times. This Changed Everything"
 - the plain hook: "The Flannan Isles Mystery" (only when the name alone is famous)
 No colons in more than 2 titles, no "Explained" in more than 1, no question marks in more than 3.
+No title, hookLine, thumbnail text, community post or Short title reveals or hints at the twist or the ending: the
+video keeps it for its moment, and a spoiled viewer has no reason to stay.
 thumbnailText and thumbnail texts: 2-3 words that add tension the title does not say (never repeat the title):
-"He Was Never Real" pairs with "The Detail Everyone Missed in Fight Club". Thumbnail scenes: one big, bright,
+"Look Closer" pairs with "The Detail Everyone Missed in Fight Club". Thumbnail scenes: one big, bright,
 readable subject with strong contrast, readable at phone size; no dark, busy or low-contrast scenes.

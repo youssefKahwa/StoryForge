@@ -10,6 +10,7 @@ import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.TopicBrief;
 import com.storyforge.orchestrator.model.VideoTranscript;
 import com.storyforge.orchestrator.provider.llm.LlmRouter;
+import com.storyforge.orchestrator.run.RunService;
 import com.storyforge.orchestrator.stage.Stage;
 import com.storyforge.orchestrator.stage.StageContext;
 import com.storyforge.orchestrator.stage.StageWorker;
@@ -38,6 +39,7 @@ public class OutlineStage implements StageWorker {
     private final StoryForgeProperties properties;
     private final VoiceCalibration calibration;
     private final MainVideoReader mainVideos;
+    private final RunService runs;
 
     /** The main video in stretches of this many seconds, each with what was said. */
     static final int TIMELINE_CHUNK = 30;
@@ -46,8 +48,9 @@ public class OutlineStage implements StageWorker {
     static final double REPLAYED = 0.5;
 
     public OutlineStage(LlmRouter llm, FormatRegistry formats, JsonMapper json, StoryForgeProperties properties,
-                        VoiceCalibration calibration, MainVideoReader mainVideos) {
+                        VoiceCalibration calibration, MainVideoReader mainVideos, RunService runs) {
         this.mainVideos = mainVideos;
+        this.runs = runs;
         this.llm = llm;
         this.formats = formats;
         this.json = json;
@@ -89,10 +92,16 @@ public class OutlineStage implements StageWorker {
         vars.put("topic", brief.title());
         vars.put("angle", brief.angle());
         vars.put("core_promise", brief.corePromise());
-        vars.put("target_seconds", String.valueOf(context.run().targetSeconds()));
+        // The owner's length is the floor; the story may take longer, up to the ceiling, when it has the moments.
+        int floor = context.run().requestedSeconds();
+        int ceiling = Math.max(properties.defaults().maxSeconds(), floor);
+        vars.put("target_seconds", String.valueOf(floor));
+        vars.put("min_seconds", String.valueOf(floor));
+        vars.put("max_seconds", String.valueOf(ceiling));
+        vars.put("min_minutes", minutes(floor));
+        vars.put("max_minutes", minutes(ceiling));
         vars.put("words_per_minute", String.valueOf(wordsPerMinute));
-        vars.put("total_words", String.valueOf(Math.round(context.run().targetSeconds() * wordsPerMinute / 60.0
-                * SPEECH_SHARE)));
+        vars.put("total_words", String.valueOf(Math.round(floor * wordsPerMinute / 60.0 * SPEECH_SHARE)));
         vars.put("beats", json.writeValueAsString(beatSheet));
         vars.put("story", ideas != null && ideas.story() != null ? ideas.story() : "(none)");
         vars.put("timeline", spine ? timeline(main.get().transcript()) : "(none)");
@@ -106,18 +115,37 @@ public class OutlineStage implements StageWorker {
         if (draft.beats() == null || draft.beats().isEmpty()) {
             throw new IllegalStateException("Outline has no beats");
         }
+        int runtime = runtime(draft, floor, ceiling);
+        log.info("Run {}: the story takes {} min ({} beats; asked {} min, up to {})", context.run().id(),
+                minutes(runtime), draft.beats().size(), minutes(floor), minutes(ceiling));
         if (spine) {
             log.info("Run {}: story spine of {} beats from the main video{}", context.run().id(), draft.beats().size(),
                     draft.spine() != null && draft.spine().hooks() != null ? ", " + draft.spine().hooks().size()
                             + " hook options" : "");
         } else if (blueprint) {
-            draft = followBlueprint(draft, ideas, context.run().targetSeconds());
+            draft = followBlueprint(draft, ideas, runtime);
         } else {
             draft.beats().stream().filter(beat -> !format.hasBeat(beat.beat()))
                     .forEach(beat -> log.warn("Outline beat '{}' is not in format {}", beat.beat(), format.id()));
         }
-        context.files().write(Stage.OUTLINE, "outline.json", normalize(draft, context.run().targetSeconds(),
-                wordsPerMinute));
+        context.files().write(Stage.OUTLINE, "outline.json", normalize(draft, runtime, wordsPerMinute));
+        if (runtime != context.run().targetSeconds()) {
+            // Every later stage re-reads the run: the script's budget, the trim, the time-fit and QA follow.
+            runs.updateTargetSeconds(context.run().id(), runtime);
+        }
+    }
+
+    /** The length the story asked for, kept between the owner's length and the ceiling; the floor when it gave none. */
+    static int runtime(Outline draft, int floor, int ceiling) {
+        if (draft.totalSeconds() <= 0) {
+            return floor;
+        }
+        return Math.max(floor, Math.min(ceiling, draft.totalSeconds()));
+    }
+
+    private static String minutes(int seconds) {
+        return seconds % 60 == 0 ? String.valueOf(seconds / 60)
+                : String.format(Locale.ROOT, "%.1f", seconds / 60.0);
     }
 
     /** The inspiration's parts as a beat sheet: part_1, part_2... with their titles and shares. */

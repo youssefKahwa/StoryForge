@@ -1,5 +1,5 @@
 ---
-version: 0.6.0
+version: 0.7.0
 tier: high
 ---
 ## system
@@ -24,16 +24,25 @@ Current script:
 How to revise:
 - Go through every critical and major flag and fix it in its scene; use the editor's "-> fix" line when it is good,
   or a better one of your own. Fix minor flags when it costs nothing.
-- If the hook scored below 8, rewrite the first scene so its first two sentences drop the viewer inside the most
-  striking moment of the story; move ratings, spoiler warnings and context after that.
-- A scene in summary mode (a list of events) becomes one moment told from the inside: where we are, what someone
-  does, what it does to us. Move extra events into a bridge line or the next scene, or drop them.
+- If the hook scored below 8, rewrite the opening so it starts with the VIEWER: a question about their own life that
+  the film answers, an "imagine you..." that puts them inside the premise, or a real-world shock from the claims
+  (the outline's chosen hook first). Be inside the film within 30 seconds, and end the hook on a promise of the
+  payoff that never says what it is. Move ratings and context after that, or drop them.
+- Anything that gives away the twist or the ending before the outline's payoff beat comes out, or becomes a plain
+  detail that does not name it.
+- A scene in summary mode (a list of events) or told from a distance becomes one moment lived in the present tense:
+  where we are, what someone does, what the characters say to each other acted out in your own words (never an
+  invented quote), what it does to us. Move extra events into a bridge line or the next scene, or drop them.
 - Low story scores: story_drive (scenes joined by "but" and "so", each happening because of the one before),
   curiosity (each scene ends on a question or a turn that needs the next one), scenes_not_summary (moments told as
   scenes, not lists), payoff (the hook's question answered at the end, the twist's clues planted before it). When the
   outline has a "spine", follow its moments, turns, loops and plants.
-- The ending: the answer, one line of meaning, then ONE ask (a question for the comments or a related story). No
-  channel plugs (Instagram, other channels), no "thanks for watching".
+- The commentary is a film-language reading (a colour, the clothes, the camera, a detail people miss, as your own
+  reading) or a life lesson for the viewer, sitting on the moment that earns it; about a quarter of the words.
+- The ending, in this order: the payoff and a fast recap of the planted clues ("That's why..."); the meaning or the
+  reversal; ONE objection a viewer would raise, answered; ONE specific question for the comments; one line
+  recommending a related, real, well-known film. No "like, subscribe", no "next video" promise, no channel plugs
+  (Instagram, other channels), no "thanks for watching".
 - Write it to be spoken: breath groups of mostly 8-18 words, ideas linked with "and / so / but", about one
   sentence in three starting like talk (So, And, But, Now, Because), "you" in every scene, the key word at the end of
   the sentence. A punch line of 1-4 words only after a build-up, never two in a row.

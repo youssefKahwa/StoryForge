@@ -78,7 +78,9 @@ public class RunService {
                 : preferences.saved().map(p -> (int) Math.round(p.defaultMinutes() * 60))
                         .orElse(properties.defaults().targetSeconds());
         // Long-form videos are at least 8 minutes: below that YouTube allows no mid-roll ads.
-        run.setTargetSeconds(Math.max(properties.defaults().minSeconds(), requested));
+        int target = Math.max(properties.defaults().minSeconds(), requested);
+        run.setTargetSeconds(target);
+        run.setRequestedSeconds(target);
         run.setProfile(profile);
         run.setState(RunState.CREATED);
         run.setStatus(RunStatus.QUEUED);
@@ -105,6 +107,17 @@ public class RunService {
     public void advance(long id, RunState state) {
         Run run = get(id);
         run.setState(state);
+        run.setUpdatedAt(Instant.now());
+    }
+
+    /** The outline chose the video's length: every later stage (script, trim, time-fit, QA) follows it. */
+    @Transactional
+    public void updateTargetSeconds(long id, int seconds) {
+        Run run = get(id);
+        if (run.getRequestedSeconds() == null) {
+            run.setRequestedSeconds(run.getTargetSeconds());
+        }
+        run.setTargetSeconds(seconds);
         run.setUpdatedAt(Instant.now());
     }
 

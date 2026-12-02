@@ -27,6 +27,20 @@ class OutlineStageTest {
     }
 
     @Test
+    void theStoryChoosesItsLengthBetweenTheOwnersLengthAndTheCeiling() {
+        List<Outline.Beat> beats = List.of(beat("a", 100), beat("b", 200));
+        assertThat(OutlineStage.runtime(new Outline(900, beats), 600, 1200)).isEqualTo(900);
+        assertThat(OutlineStage.runtime(new Outline(1800, beats), 600, 1200)).isEqualTo(1200);
+        // Never shorter than the owner asked, and no length given keeps the owner's.
+        assertThat(OutlineStage.runtime(new Outline(300, beats), 600, 1200)).isEqualTo(600);
+        assertThat(OutlineStage.runtime(new Outline(0, beats), 600, 1200)).isEqualTo(600);
+        // The chosen length spreads over the beats like any other.
+        Outline long15 = OutlineStage.normalize(new Outline(900, beats), 900, 150);
+        assertThat(long15.totalSeconds()).isEqualTo(900);
+        assertThat(long15.beats()).extracting(Outline.Beat::targetSeconds).containsExactly(300, 600);
+    }
+
+    @Test
     void theMainVideoTimelineMarksWhatViewersReplayed() {
         VideoTranscript main = new VideoTranscript("u", "id", "t", "c", 90, "en", "captions", "x",
                 List.of(new VideoTranscript.Line(0, 10, "He cannot sleep."),

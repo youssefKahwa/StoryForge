@@ -101,11 +101,20 @@ public record StoryForgeProperties(
         }
     }
 
-    /** minTargetSeconds: floor for long-form runs (480 = 8 min, the mid-roll threshold); 0 in the mock profile. */
-    public record Defaults(int targetSeconds, VideoFormat format, String language, Integer minTargetSeconds) {
+    /**
+     * minTargetSeconds: floor for long-form runs (480 = 8 min, the mid-roll threshold); 0 in the mock profile.
+     * maxTargetSeconds: the longest the outline may make a video when the story has the moments for it (the requested
+     * length is the floor; a longer request is never shortened).
+     */
+    public record Defaults(int targetSeconds, VideoFormat format, String language, Integer minTargetSeconds,
+                           Integer maxTargetSeconds) {
 
         public int minSeconds() {
             return minTargetSeconds == null ? 480 : minTargetSeconds;
+        }
+
+        public int maxSeconds() {
+            return maxTargetSeconds == null ? 1200 : maxTargetSeconds;
         }
     }
 
