@@ -154,6 +154,18 @@ class MotionDirectorTest {
     }
 
     @Test
+    void aCalloutSaysAWholeThoughtOrNothing() {
+        assertThat(MotionDirector.calloutText("  He was never   real ")).isEqualTo("He was never real");
+        assertThat(MotionDirector.calloutText("Right about the emptiness, wrong to let Tyler fix it"))
+                .isEqualTo("Right about the emptiness, wrong to let Tyler fix it");
+        assertThat(MotionDirector.calloutText("Right about the emptiness of modern life, wrong to let a terrorist "
+                + "fix it for him")).isEqualTo("Right about the emptiness of modern life");
+        assertThat(MotionDirector.calloutText("So, the whole film is really one long argument about who gets to "
+                + "decide what a man is worth")).isEmpty();
+        assertThat(MotionDirector.calloutText(null)).isEmpty();
+    }
+
+    @Test
     void aboutOneAnimationEveryTwoAndAHalfMinutes() {
         assertThat(MotionDirector.wanted(600)).isEqualTo(4);
         assertThat(MotionDirector.wanted(480)).isEqualTo(3);

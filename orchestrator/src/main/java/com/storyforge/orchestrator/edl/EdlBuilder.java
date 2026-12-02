@@ -37,9 +37,31 @@ public final class EdlBuilder {
                 assets.forShot(shot.id()).map(AssetManifest.Asset::media).orElse("ai"),
                 assets.forShot(shot.id()).map(AssetManifest.Asset::credit).orElse(null), null, null,
                 shot.animation())).toList();
+        List<EdlChapter> chapters = chapters(scenes, alignment, outline);
         return new Edl(VERSION, frame.width(), frame.height(), frame.fps(), alignment.durationSec(), null,
-                shots, audio, captions, chapters(scenes, alignment, outline), style,
-                overlays == null ? List.of() : overlays, null);
+                shots, audio, captions, chapters, style,
+                clearOfChapters(overlays == null ? List.of() : overlays, chapters, frame.fps()), null);
+    }
+
+    /** Chapter cards (every chapter but the first) last this many frames: render-svc LongForm CHAPTER_FRAMES. */
+    static final int CHAPTER_FRAMES = 105;
+
+    /** When the chapter cards show (every chapter but the first), with 0.3 s kept clear either side. */
+    public static List<double[]> cardWindows(List<EdlChapter> chapters, int fps) {
+        double seconds = CHAPTER_FRAMES / (double) fps;
+        return chapters.stream().skip(1)
+                .map(chapter -> new double[] {chapter.start() - 0.3, chapter.start() + seconds + 0.3}).toList();
+    }
+
+    /**
+     * A chapter card owns the lower third while it shows: an overlay drawn at the same time (run 199: the "BAR" place
+     * tag under "CHAPTER 5, THE DUVET SPEECH") is left out. The visual plan already moves overlays past the cards;
+     * this only guards edits planned before it did.
+     */
+    public static List<Overlay> clearOfChapters(List<Overlay> overlays, List<EdlChapter> chapters, int fps) {
+        List<double[]> cards = cardWindows(chapters, fps);
+        return overlays.stream()
+                .filter(overlay -> cards.stream().noneMatch(card -> overlay.overlaps(card[0], card[1]))).toList();
     }
 
     public static List<EdlChapter> chapters(List<Scene> scenes, Alignment alignment, Outline outline) {

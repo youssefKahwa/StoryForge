@@ -61,7 +61,8 @@ public class MotionDirector {
     static final int MAX_CALLOUTS = 5;
     static final double CALLOUT_GAP = 40;
     static final int MAX_CALLOUT_LABEL = 16;
-    static final int MAX_CALLOUT_TEXT = 48;
+    /** Two lines of the callout's speech tag (Overlays.jsx Callout). */
+    static final int MAX_CALLOUT_TEXT = 64;
 
     public static final String MOTION = "motion.json";
 
@@ -153,7 +154,7 @@ public class MotionDirector {
         for (CalloutDraft draft : sorted) {
             Shot shot = byId.get(draft.shot());
             String label = draft.label() == null ? "" : cut(draft.label().toUpperCase(Locale.ROOT), MAX_CALLOUT_LABEL);
-            String text = draft.text() == null ? "" : cut(draft.text(), MAX_CALLOUT_TEXT);
+            String text = calloutText(draft.text());
             boolean nearAnimation = animations.stream().anyMatch(a -> shot.start() < a[1] && shot.end() > a[0]);
             if (shot.graphic() || shot.start() < NO_ANIMATION_BEFORE || nearAnimation || label.isBlank()
                     || text.isBlank() || shot.start() - last < CALLOUT_GAP || out.size() >= MAX_CALLOUTS) {
@@ -163,6 +164,24 @@ public class MotionDirector {
             last = shot.start();
         }
         return out;
+    }
+
+    /**
+     * A callout says a whole thought or nothing (run 199 showed "...wrong to let Tyler"): too long, it keeps its first
+     * clause when that is at least 3 words, otherwise it is left out (blank).
+     */
+    static String calloutText(String text) {
+        if (text == null) {
+            return "";
+        }
+        String s = text.strip().replaceAll("\\s+", " ");
+        if (s.length() <= MAX_CALLOUT_TEXT) {
+            return s;
+        }
+        int clause = Math.max(Math.max(s.lastIndexOf(", ", MAX_CALLOUT_TEXT), s.lastIndexOf("; ", MAX_CALLOUT_TEXT)),
+                s.lastIndexOf(" - ", MAX_CALLOUT_TEXT));
+        String first = clause > 0 ? s.substring(0, clause).strip() : "";
+        return first.split(" ").length >= 3 ? first : "";
     }
 
     /** Validates Claude's picks, keeps the spacing rules, lengthens short cards and times every item. */

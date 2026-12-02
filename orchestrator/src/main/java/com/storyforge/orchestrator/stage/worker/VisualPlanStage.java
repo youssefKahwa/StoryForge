@@ -6,6 +6,8 @@ import com.storyforge.orchestrator.format.FormatDefinition;
 import com.storyforge.orchestrator.format.FormatRegistry;
 import com.storyforge.orchestrator.model.Alignment;
 import com.storyforge.orchestrator.model.MapPin;
+import com.storyforge.orchestrator.edl.EdlBuilder;
+import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Overlay;
 import com.storyforge.orchestrator.model.RealMedia;
 import com.storyforge.orchestrator.provider.geo.WikidataGeo;
@@ -46,6 +48,7 @@ public class VisualPlanStage implements StageWorker {
     private final WikidataGeo geo;
     private final MusicPlanner music;
     private final BeatGrid beats;
+    private final int fps;
 
     private final com.storyforge.orchestrator.visual.MotionDirector motion;
 
@@ -58,6 +61,7 @@ public class VisualPlanStage implements StageWorker {
         this.geo = geo;
         this.formats = formats;
         this.director = director;
+        this.fps = properties.video().fps();
         StoryForgeProperties.Shots shots = properties.shots();
         this.planner = new ShotPlanner(new ShotPlanner.Rules(shots.minSeconds(), shots.maxSeconds(),
                 shots.maxSameType(), shots.interruptEverySeconds()));
@@ -105,7 +109,11 @@ public class VisualPlanStage implements StageWorker {
         context.files().write(Stage.VISUAL_PLAN, REAL_MEDIA, real);
         context.files().write(Stage.VISUAL_PLAN, MAPS, maps);
         context.files().write(Stage.VISUAL_PLAN, BIBLE, directed.bible());
-        context.files().write(Stage.VISUAL_PLAN, OVERLAYS, overlays(shots, directed.overlays(), animated.callouts()));
+        // Overlays are placed clear of the chapter cards here, where the audio mix later finds them for their sounds.
+        Outline outline = context.files().read(Stage.OUTLINE, "outline.json", Outline.class);
+        List<double[]> cards = EdlBuilder.cardWindows(EdlBuilder.chapters(scenes, alignment, outline), fps);
+        context.files().write(Stage.VISUAL_PLAN, OVERLAYS,
+                overlays(shots, directed.overlays(), animated.callouts(), cards));
         context.files().write(Stage.VISUAL_PLAN, SHOTLIST, shots);
     }
 
@@ -115,7 +123,8 @@ public class VisualPlanStage implements StageWorker {
     static final double CALLOUT_SECONDS = 3.6;
 
     /**
-     * Everything drawn over the film, in time order, never two at once and never on an animation:
+     * Everything drawn over the film, in time order, never two at once, never on an animation and never under a
+     * chapter card (one that would be is moved to just after the card):
      * <ol>
      *   <li>the director's own overlays (places, quotes, years);</li>
      *   <li>the headlines: a shot's key phrase in big letters over the moving film (they replaced the full-screen
@@ -125,14 +134,18 @@ public class VisualPlanStage implements StageWorker {
      * </ol>
      */
     static List<Overlay> overlays(ShotList shots, List<Overlay> directed,
-                                  List<com.storyforge.orchestrator.visual.MotionDirector.Callout> callouts) {
+                                  List<com.storyforge.orchestrator.visual.MotionDirector.Callout> callouts,
+                                  List<double[]> cards) {
         Map<String, Shot> byId = new HashMap<>();
         shots.shots().forEach(s -> byId.put(s.id(), s));
+        List<double[]> animations = shots.shots().stream().filter(s -> s.animation() != null)
+                .map(s -> new double[] {s.start(), s.end()}).toList();
+        double end = shots.durationSec();
         List<Overlay> out = new ArrayList<>();
         for (Overlay overlay : directed) {
             Shot shot = overlay.shotId() == null ? null : byId.get(overlay.shotId());
             if (overlay.shotId() == null || shot != null && shot.animation() == null) {
-                out.add(overlay);
+                place(out, overlay, cards, animations, end);
             }
         }
         for (Shot shot : shots.shots()) {
@@ -140,10 +153,8 @@ public class VisualPlanStage implements StageWorker {
                 continue;
             }
             double from = shot.start() + HEADLINE_LEAD;
-            double to = Math.min(from + HEADLINE_SECONDS, shots.durationSec());
-            if (out.stream().noneMatch(o -> o.overlaps(from, to))) {
-                out.add(new Overlay(Overlay.HEADLINE, shot.id(), round(from), round(to), shot.text(), null));
-            }
+            place(out, new Overlay(Overlay.HEADLINE, shot.id(), from, from + HEADLINE_SECONDS, shot.text(), null),
+                    cards, animations, end);
         }
         for (var callout : callouts) {
             Shot shot = byId.get(callout.shotId());
@@ -151,14 +162,39 @@ public class VisualPlanStage implements StageWorker {
                 continue;
             }
             double from = shot.start() + CALLOUT_LEAD;
-            double to = Math.min(from + CALLOUT_SECONDS, shots.durationSec());
-            if (out.stream().noneMatch(o -> o.overlaps(from, to))) {
-                out.add(new Overlay(Overlay.CALLOUT, shot.id(), round(from), round(to), callout.label(),
-                        callout.text()));
-            }
+            place(out, new Overlay(Overlay.CALLOUT, shot.id(), from, from + CALLOUT_SECONDS, callout.label(),
+                    callout.text()), cards, animations, end);
         }
         out.sort(java.util.Comparator.comparingDouble(Overlay::start));
         return out;
+    }
+
+    /** The shortest an overlay may be shown once it is cut at the end of the video. */
+    static final double MIN_OVERLAY_SECONDS = 1.5;
+
+    /**
+     * Adds the overlay where it is free: past any chapter card it would sit under; left out if it then meets an
+     * animation, another overlay or a card, or has too little time before the end.
+     */
+    private static void place(List<Overlay> out, Overlay overlay, List<double[]> cards, List<double[]> animations,
+                              double end) {
+        double length = overlay.end() - overlay.start();
+        double start = overlay.start();
+        for (double[] card : cards) {
+            if (start < card[1] && start + length > card[0]) {
+                start = card[1];
+            }
+        }
+        double from = start;
+        double to = Math.min(from + length, end);
+        boolean free = to - from >= MIN_OVERLAY_SECONDS
+                && cards.stream().noneMatch(card -> from < card[1] && to > card[0])
+                && animations.stream().noneMatch(span -> from < span[1] && to > span[0])
+                && out.stream().noneMatch(other -> other.overlaps(from, to));
+        if (free) {
+            out.add(new Overlay(overlay.kind(), overlay.shotId(), round(from), round(to), overlay.title(),
+                    overlay.subtitle()));
+        }
     }
 
     private static double round(double seconds) {

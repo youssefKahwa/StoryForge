@@ -35,7 +35,7 @@ class VisualPlanStageOverlaysTest {
                 new MotionDirector.Callout("c", "HOT TAKE", "On the animation"),
                 new MotionDirector.Callout("e", "YOUR CALL?", "Hero or villain?"));
 
-        List<Overlay> out = VisualPlanStage.overlays(shots, directed, callouts);
+        List<Overlay> out = VisualPlanStage.overlays(shots, directed, callouts, List.of());
 
         assertThat(out).extracting(Overlay::kind).containsExactly(Overlay.HEADLINE, Overlay.CALLOUT, Overlay.QUOTE,
                 Overlay.CALLOUT, Overlay.HEADLINE);
@@ -51,5 +51,28 @@ class VisualPlanStageOverlaysTest {
                 org.assertj.core.data.Offset.offset(1e-9));
         // The last headline is cut at the end of the video.
         assertThat(out.get(4).end()).isEqualTo(300);
+    }
+
+    @Test
+    void anOverlayUnderAChapterCardMovesJustPastItAndOneRunningIntoAnAnimationIsLeftOut() {
+        MotionGraphic graphic = new MotionGraphic("chain", "THE RULES",
+                List.of(new MotionGraphic.Item("One", "", "one", 61.0)), "sky");
+        ShotList shots = new ShotList(300, List.of(
+                film("h", 50, 54, "Moved past the card"),
+                film("a2", 57, 60, "Runs into the animation"),
+                film("anim", 60, 66, null).withAnimation(graphic),
+                film("l", 120, 124, null),
+                film("c", 130, 134, null)));
+        List<double[]> cards = List.of(new double[] {49.7, 53.8}, new double[] {119.7, 123.8});
+
+        List<Overlay> out = VisualPlanStage.overlays(shots,
+                List.of(new Overlay(Overlay.LOCATION, "l", 120.5, 125, "Bar", null)),
+                List.of(new MotionDirector.Callout("c", "MY TAKE", "Tyler is right")), cards);
+
+        assertThat(out).extracting(Overlay::shotId).containsExactly("h", "l", "c");
+        assertThat(out.get(0).start()).isEqualTo(53.8);
+        assertThat(out.get(0).end()).isEqualTo(57.0);
+        assertThat(out.get(1).start()).isEqualTo(123.8);
+        assertThat(out.get(1).end()).isEqualTo(128.3);
     }
 }
