@@ -1,5 +1,5 @@
 ---
-version: 1.3.0
+version: 1.4.0
 tier: high
 ---
 ## system
@@ -73,8 +73,11 @@ the shape above.
   ("moment": where we are, what happens, what is said, a detail), the "question" it makes the viewer ask, the "take"
   (one sentence, "Film language: ..." or "Life lesson: ..."), the "turn" into the next beat (it starts with "But" or
   "So", never "And then"), and the "loop": the line that makes the viewer need the next beat.
-- The want and the stakes of the main character are clear by the second beat. The twist is set up with plants and
-  paid off in its beat.
+- The want and the stakes of the main character are clear by the second beat, and they rise in every beat after it.
+  The twist is set up with plants and paid off in its beat.
+- Retention: the beat right after the hook starts with something happening; the beat at 40-60% of the runtime holds a
+  big turn and its "loop" is a fresh promise of what is coming; every "loop" opens a question the next beat answers
+  only after opening a new one.
 - "points" holds at most 3 short items the beat must not forget (a fact with its claim id, a line of dialogue to act
   out, a question to the viewer). Never a joke to keep: humour comes from the story when it is written. Never the creator's channel plugs (their Instagram, other
   channels, sponsors).

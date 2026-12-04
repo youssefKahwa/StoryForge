@@ -1,5 +1,5 @@
 ---
-version: 1.0.0
+version: 1.1.0
 tier: fast
 ---
 ## system
@@ -87,7 +87,11 @@ Hunt for these and flag each one with the scene id (quote the line):
 - Delivery marks: more than one [beat] in a scene, a [beat] that is not before a reveal, a mood switch that does not
   match the line. Minor.
 
-Do a cold read: one line per minute saying what the viewer knows and whether they are hooked, confused or bored.
+Do a cold read: one line per minute saying what the viewer knows, what question keeps them watching, and whether
+they are hooked, confused or bored. Every minute where they would be bored or confused, or where no question is open,
+is a place they click away: flag it as "Drop-off risk" (major) with the scene id and a fix that puts something new
+happening or a new open question there. Also flag as major: the minute right after the intro starting slow, no big
+turn and fresh promise near the middle (40-60% of the runtime), or stakes that stop rising.
 For every major flag, the issue says what is wrong AND gives a spoken rewrite of the line ("-> fix: ...").
 "critical" means only: a real-world fact that contradicts the claims or is not supported by any of them, a plot event
 that contradicts the story summary, an invented quote, or defamation or legal risk. Opinions, reactions, jokes and

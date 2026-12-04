@@ -1,5 +1,5 @@
 ---
-version: 0.8.0
+version: 0.9.0
 tier: high
 ---
 ## system
@@ -32,6 +32,9 @@ How to revise:
   detail that does not name it. Every flag on a clue before the payoff ("remember that", "keep that in mind",
   "notice", "the film slips it past you", "you'll see why") is removed: the clue stays as plain story. A fact about how
   the film hides its twist (single frames, an editing trick, an analysis) moves into the recap after the twist.
+- A "Drop-off risk" is fixed in its scene with something new happening in the story or a new open question, never
+  with a filler question to the viewer. Keep a question open at every moment, the stakes rising each chapter, and a
+  big turn with a fresh promise near the middle.
 - An off-story detour (a warning about the video, the film's reception or controversies, what fans or critics or any
   group think, a verdict on a character, a character discussed before he appears) comes out; the scene after the
   hook goes straight into the story. A borrowed joke, a joke about the viewer or a sarcasm bit comes out.
