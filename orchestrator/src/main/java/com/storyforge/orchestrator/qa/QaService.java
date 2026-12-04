@@ -160,7 +160,8 @@ public class QaService {
                             .map(FootageReport.Repeat::what).toList()));
             if (pictures.footageShots() > 0) {
                 checks.add(check("assets.ai_share", "content", WARNING, pictures.aiShare() <= MAX_AI_SHARE,
-                        fmt(pictures.aiShare() * 100) + "% of the video is AI pictures (" + pictures.aiPictures().size()
+                        fmt(pictures.aiShare() * 100) + "% of the video is AI pictures (" + pictures.aiPictures().stream()
+                                .filter(p -> !AssetsStage.SCENES.equals(p.provider())).count()
                                 + " shot(s), reasons in " + AssetsStage.FOOTAGE_REPORT + ")"));
             }
         }

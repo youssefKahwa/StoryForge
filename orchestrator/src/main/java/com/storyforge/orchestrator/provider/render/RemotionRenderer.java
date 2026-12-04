@@ -38,7 +38,9 @@ public class RemotionRenderer implements RenderProvider {
             "bundle.mjs", "scenes.mjs", "src");
     private static final int TAIL = 3000;
     private static final long STILL_TIMEOUT_SECONDS = 300;
+    /** The bundle, then about 3 frames a scene: a floor for a few scenes, more time for many. */
     private static final long SCENE_CHECK_TIMEOUT_SECONDS = 900;
+    private static final long SCENE_CHECK_SECONDS_PER_SCENE = 40;
 
     private final StoryForgeProperties.RenderSvc config;
     private final Path installDir;
@@ -588,7 +590,8 @@ public class RemotionRenderer implements RenderProvider {
                     registry.toAbsolutePath().toString(), checksJson.toAbsolutePath().toString(),
                     outDir.toAbsolutePath().toString())
                     .directory(installDir.toFile()).redirectErrorStream(true).redirectOutput(logFile.toFile()).start();
-            if (!com.storyforge.orchestrator.media.Processes.waitFor(process, SCENE_CHECK_TIMEOUT_SECONDS,
+            if (!com.storyforge.orchestrator.media.Processes.waitFor(process,
+                    Math.max(SCENE_CHECK_TIMEOUT_SECONDS, 300 + SCENE_CHECK_SECONDS_PER_SCENE * checks.size()),
                     TimeUnit.SECONDS)) {
                 process.destroyForcibly();
                 throw new MediaException("Scene check timed out");

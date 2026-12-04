@@ -35,9 +35,10 @@ import tools.jackson.core.type.TypeReference;
 
 /**
  * Moments of a film video with no footage of their own become short animations Claude writes in the channel's design
- * kit (render-svc src/kit), instead of AI pictures. One call writes every scene; each is checked for safety
- * ({@link SceneCode}), then rendered for three frames (render-svc scenes.mjs). What fails goes back to Claude once
- * with its error; what still fails shows the narrator's line as kinetic text. Only with the Remotion renderer.
+ * kit (render-svc src/kit), instead of AI pictures. Claude writes them {@link #BATCH} at a time, each call knowing what
+ * the earlier ones drew; each scene is checked for safety ({@link SceneCode}), then rendered for three frames
+ * (render-svc scenes.mjs). What fails goes back to Claude once with its error; what still fails shows the narrator's
+ * line as kinetic text. Only with the Remotion renderer.
  */
 @Component
 public class SceneDirector {
@@ -46,7 +47,10 @@ public class SceneDirector {
 
     /** The folder (inside the assets stage) of the scenes and their registry, as render.mjs looks for it. */
     public static final String DIR = "scenes";
-    static final int MAX_SCENES = 12;
+    /** A safety cap only: every moment without footage should be animated. */
+    static final int MAX_SCENES = 48;
+    /** Scenes per Claude call (writing or repairing), so each answer stays well inside the output limit. */
+    static final int BATCH = 10;
     /** Gap shots of one script scene merge into one animation up to this long. */
     static final double MAX_SECONDS = 12;
     static final int FPS = 30;
@@ -125,8 +129,8 @@ public class SceneDirector {
     }
 
     /**
-     * The scenes for these gap shots: shot id -> what it shows. Shots left out (over the cap, or the whole step
-     * failed) keep the usual path (AI pictures).
+     * The scenes for these gap shots: shot id -> what it shows. Shots left out (over the cap, or no scene could be
+     * written at all) keep the usual path (AI pictures).
      */
     public Map<String, Made> direct(StageContext context, ShotList shots, Set<String> gapIds, String promptPrefix) {
         RemotionRenderer remotion = renderer.getIfAvailable();
@@ -138,15 +142,28 @@ public class SceneDirector {
             Alignment alignment = context.files().read(Stage.ALIGN, "alignment.json", Alignment.class);
             List<Scene> scenes = context.files().read(Stage.CRITIQUE, "scenes.json", new TypeReference<List<Scene>>() { });
             Outline outline = context.files().read(Stage.OUTLINE, "outline.json", Outline.class);
-            Map<String, String> vars = new HashMap<>();
-            vars.put("topic", context.run().topicTitle());
-            vars.put("count", String.valueOf(gaps.size()));
-            vars.put("gaps", gaps.stream().map(gap -> describe(gap, shots.shots(), alignment, scenes, outline,
-                    promptPrefix)).collect(Collectors.joining("\n\n")));
-            Answer answer = llm.json(context, Stage.ASSETS, "direct_scenes", vars, Answer.class);
             Map<String, Draft> drafts = new LinkedHashMap<>();
-            if (answer != null && answer.scenes() != null) {
-                answer.scenes().stream().filter(d -> d != null && d.id() != null).forEach(d -> drafts.putIfAbsent(d.id(), d));
+            for (List<Gap> batch : batches(gaps, BATCH)) {
+                Map<String, String> vars = new HashMap<>();
+                vars.put("topic", context.run().topicTitle());
+                vars.put("count", String.valueOf(batch.size()));
+                vars.put("gaps", batch.stream().map(gap -> describe(gap, shots.shots(), alignment, scenes, outline,
+                        promptPrefix)).collect(Collectors.joining("\n\n")));
+                vars.put("made", made(drafts.values()));
+                Set<String> ids = batch.stream().map(Gap::id).collect(Collectors.toSet());
+                try {
+                    Answer answer = llm.json(context, Stage.ASSETS, "direct_scenes", vars, Answer.class);
+                    if (answer != null && answer.scenes() != null) {
+                        answer.scenes().stream().filter(d -> d != null && d.id() != null && ids.contains(d.id()))
+                                .forEach(d -> drafts.putIfAbsent(d.id(), d));
+                    }
+                } catch (RuntimeException e) {
+                    log.warn("Run {}: {} scene(s) not written: {}", context.run().id(), batch.size(), e.getMessage());
+                }
+            }
+            if (drafts.isEmpty()) {
+                log.warn("Run {}: no Claude scene was written, AI pictures kept", context.run().id());
+                return Map.of();
             }
             Path dir = context.files().path(Stage.ASSETS, DIR);
             Files.createDirectories(dir);
@@ -280,25 +297,43 @@ public class SceneDirector {
         return out;
     }
 
+    /** One repair call per {@link #BATCH} failed scenes; a scene never written has nothing to repair. */
     private Map<String, String> repair(StageContext context, Map<String, String> failed, Map<String, Draft> drafts) {
-        try {
-            String broken = failed.entrySet().stream().map(e -> {
-                Draft draft = drafts.get(e.getKey());
-                return "### " + e.getKey() + "\nError: " + e.getValue() + "\nIdea: "
-                        + (draft == null || draft.idea() == null ? "" : draft.idea()) + "\nCode:\n"
-                        + (draft == null || draft.code() == null ? "(none)" : draft.code());
-            }).collect(Collectors.joining("\n\n"));
-            Answer answer = llm.json(context, Stage.ASSETS, "fix_scenes", Map.of("scenes", broken), Answer.class);
-            Map<String, String> out = new LinkedHashMap<>();
-            if (answer != null && answer.scenes() != null) {
-                answer.scenes().stream().filter(d -> d != null && d.id() != null && failed.containsKey(d.id())
-                        && d.code() != null).forEach(d -> out.putIfAbsent(d.id(), d.code()));
+        List<String> ids = failed.keySet().stream()
+                .filter(id -> drafts.get(id) != null && drafts.get(id).code() != null).toList();
+        Map<String, String> out = new LinkedHashMap<>();
+        for (List<String> batch : batches(ids, BATCH)) {
+            try {
+                String broken = batch.stream().map(id -> {
+                    Draft draft = drafts.get(id);
+                    return "### " + id + "\nError: " + failed.get(id) + "\nIdea: "
+                            + (draft.idea() == null ? "" : draft.idea()) + "\nCode:\n" + draft.code();
+                }).collect(Collectors.joining("\n\n"));
+                Answer answer = llm.json(context, Stage.ASSETS, "fix_scenes", Map.of("scenes", broken), Answer.class);
+                if (answer != null && answer.scenes() != null) {
+                    answer.scenes().stream().filter(d -> d != null && d.id() != null && batch.contains(d.id())
+                            && d.code() != null).forEach(d -> out.putIfAbsent(d.id(), d.code()));
+                }
+            } catch (RuntimeException e) {
+                log.warn("Run {}: scene repair failed: {}", context.run().id(), e.getMessage());
             }
-            return out;
-        } catch (RuntimeException e) {
-            log.warn("Run {}: scene repair failed: {}", context.run().id(), e.getMessage());
-            return Map.of();
         }
+        return out;
+    }
+
+    static <T> List<List<T>> batches(List<T> items, int size) {
+        List<List<T>> out = new ArrayList<>();
+        for (int from = 0; from < items.size(); from += size) {
+            out.add(List.copyOf(items.subList(from, Math.min(items.size(), from + size))));
+        }
+        return out;
+    }
+
+    /** The scenes earlier calls drew, so the next ones vary the pictures and keep the look. */
+    static String made(java.util.Collection<Draft> drafts) {
+        String list = drafts.stream().filter(d -> d.idea() != null && !d.idea().isBlank())
+                .map(d -> "- " + d.id() + ": " + d.idea().strip()).collect(Collectors.joining("\n"));
+        return list.isEmpty() ? "(none yet: these are the first)" : list;
     }
 
     /** The registry render-svc bundles as `@scenes`: every working scene by id. */

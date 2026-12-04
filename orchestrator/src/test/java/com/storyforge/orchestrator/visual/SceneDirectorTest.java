@@ -116,4 +116,16 @@ class SceneDirectorTest {
         assertThat(SceneDirector.line(new SceneDirector.Draft("s2", "idea", "Things own him", "x"), gap, alignment))
                 .isEqualTo("Things own him");
     }
+
+    @Test
+    void scenesAreWrittenTenAtATimeAndEachCallKnowsWhatWasDrawn() {
+        List<Integer> items = java.util.stream.IntStream.range(0, 23).boxed().toList();
+        assertThat(SceneDirector.batches(items, SceneDirector.BATCH)).extracting(List::size).containsExactly(10, 10, 3);
+        assertThat(SceneDirector.batches(List.of(), SceneDirector.BATCH)).isEmpty();
+
+        assertThat(SceneDirector.made(List.of())).startsWith("(none yet");
+        assertThat(SceneDirector.made(List.of(new SceneDirector.Draft("shot_043", " A sofa with a price tag ", null, "x"),
+                new SceneDirector.Draft("shot_064", null, null, "x"))))
+                .isEqualTo("- shot_043: A sofa with a price tag");
+    }
 }
