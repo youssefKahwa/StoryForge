@@ -135,21 +135,13 @@ class FootageIndexTest {
     }
 
     @Test
-    void darkMomentsAreLiftedTowardsABrightImageAndBrightOnesAreNot() {
-        // Video-range grey: 100 is the target, so 120 is left alone and 80 is opened up a little.
-        assertThat(FilmClipFinder.look(120, false)).contains("gamma=1.00");
-        assertThat(FilmClipFinder.look(100, false)).contains("gamma=1.00");
-        assertThat(FilmClipFinder.look(80, false)).contains("gamma=1.28");
-        // Run 198's average (44) and anything darker get the strongest lift, never more.
-        assertThat(FilmClipFinder.look(44, false)).contains("gamma=1.90");
-        assertThat(FilmClipFinder.look(2, false)).contains("gamma=1.90");
-    }
-
-    @Test
-    void softCopiesGetMoreDenoiseAndSharpness() {
-        assertThat(FilmClipFinder.look(100, true)).contains("unsharp=5:5:0.90");
-        assertThat(FilmClipFinder.look(100, false)).contains("unsharp=5:5:0.50");
-        assertThat(FilmClipFinder.denoise(true)).isEqualTo("hqdn3d=2.5:2.5:6:6,");
-        assertThat(FilmClipFinder.look(100, false)).contains("colorbalance=");
+    void theFilmKeepsItsOwnColoursAndIsOnlyCleanedAndSharpened() {
+        String hd = FilmClipFinder.denoise(false) + FilmClipFinder.sharpen(false);
+        String soft = FilmClipFinder.denoise(true) + FilmClipFinder.sharpen(true);
+        // No exposure lift, no colour grade: what the film looks like is what the viewer sees.
+        assertThat(hd + soft).doesNotContain("eq=", "gamma", "colorbalance", "saturation", "curves");
+        // Soft, low-resolution copies get more denoise, a deband and more sharpening.
+        assertThat(hd).isEqualTo("hqdn3d=1:1:3:3,cas=0.45,");
+        assertThat(soft).startsWith("hqdn3d=2:2:5:5,deband=").endsWith("cas=0.75,");
     }
 }

@@ -400,9 +400,10 @@ public class FilmClipFinder {
                     segment.source().file().toString()));
             graph.append(f("[%d:v]", inputs)).append(index.bars(segment.source(), dir))
                     .append(watermark(segment.source())).append(denoise(segment.soft())).append("scale=")
-                    .append(width).append(':').append(height).append(":force_original_aspect_ratio=increase,crop=")
+                    .append(width).append(':').append(height)
+                    .append(":flags=lanczos:force_original_aspect_ratio=increase,crop=")
                     .append(width).append(':').append(height).append(',')
-                    .append(look(segment.brightness(), segment.soft()))
+                    .append(sharpen(segment.soft()))
                     .append("fps=30,setsar=1,setpts=PTS-STARTPTS").append(f("[m%d];", inputs));
             inputs++;
         }
@@ -413,7 +414,7 @@ public class FilmClipFinder {
                 fmt(factor), fmt(hold + 0.1)));
         args.addAll(List.of("-filter_complex", graph.toString(), "-map", "[v]", "-map_metadata", "-1",
                 "-write_tmcd", "0", "-an", "-dn", "-t", fmt(target), "-c:v", "libx264", "-preset", "veryfast",
-                "-crf", "20", "-pix_fmt", "yuv420p", out.toString()));
+                "-crf", "18", "-pix_fmt", "yuv420p", out.toString()));
         try {
             ffmpeg.ffmpeg(args);
         } catch (RuntimeException e) {
@@ -443,40 +444,24 @@ public class FilmClipFinder {
                 choice.moments().stream().anyMatch(creatorMoments::contains));
     }
 
-    /**
-     * Where the grade brings a moment's mean brightness (on FootageIndex's 0-255 grey scale, video range 16-235):
-     * about a bright TV image. Run 198 sat at 44 on average, more than half its frames under 40.
+    /*
+     * The film keeps its own exposure and colours: no grade, no lift. V6's auto-exposure (gamma up to 1.9, a colour
+     * balance and more saturation) washed the image out, and the owner preferred the original (run 231). The clip is
+     * only made cleaner and sharper: denoise before scaling, Lanczos scaling, then contrast-adaptive sharpening, which
+     * adds detail without halos. The renderer adds nothing on top (FastLane.GRADES is neutral for clips).
      */
-    static final double TARGET_BRIGHTNESS = 100;
-    static final double MAX_GAMMA = 1.9;
 
     /**
-     * The exposure lift that brings a moment's mean brightness to {@link #TARGET_BRIGHTNESS}: gamma keeps black
-     * black and white white and only opens the mid-tones, so the darker the moment, the stronger (up to
-     * {@link #MAX_GAMMA}); a moment already bright enough is left alone.
+     * Denoise before scaling, light on HD copies. Low-resolution copies (soft) get more, and a light deband: their
+     * compressed dark gradients turn into steps once scaled up.
      */
-    static double gamma(double brightness) {
-        double b = Math.min(0.99, Math.max(0.02, (brightness - 16) / 219));
-        double target = (TARGET_BRIGHTNESS - 16) / 219;
-        if (b >= target) {
-            return 1;
-        }
-        return Math.min(MAX_GAMMA, Math.max(1, Math.log(b) / Math.log(target)));
-    }
-
-    /** Denoise before scaling: low-resolution copies (soft) need more, or the lift and sharpening show the noise. */
     static String denoise(boolean soft) {
-        return soft ? "hqdn3d=2.5:2.5:6:6," : "hqdn3d=1.5:1.5:4:4,";
+        return soft ? "hqdn3d=2:2:5:5,deband=1thr=0.015:2thr=0.015:3thr=0.015:range=12," : "hqdn3d=1:1:3:3,";
     }
 
-    /**
-     * The grade, the same on every moment so the video has one look: the exposure lift, a touch of contrast and
-     * colour, cool shadows and warm highlights (a light cinematic balance), and sharpness (more on soft copies).
-     * The renderer adds nothing on top (FastLane.GRADES is neutral for clips).
-     */
-    static String look(double brightness, boolean soft) {
-        return f("eq=gamma=%.2f:contrast=1.03:saturation=1.12,colorbalance=rs=-0.02:bs=0.04:rh=0.03:bh=-0.03,"
-                + "unsharp=5:5:%.2f:5:5:0,", gamma(brightness), soft ? 0.9 : 0.5);
+    /** Contrast-adaptive sharpening after scaling, stronger on soft copies that were scaled up the most. */
+    static String sharpen(boolean soft) {
+        return soft ? "cas=0.75," : "cas=0.45,";
     }
 
     /**
