@@ -52,14 +52,27 @@ public record Edl(
      * media: "ai" (generated still), "photo" (real photograph), "footage" (real video), "clip" (fair-use trailer) or
      * "map". punch: optional punch-in inside the shot (same picture, tighter crop) to keep the picture moving.
      */
+    /** scene: the id of the Claude-written animation this shot plays (type "scene"), else null. */
     public record EdlShot(String id, String sceneId, String type, double start, double end, String asset,
                           String motion, String text, String transition, String media, String credit,
-                          MapPin map, EdlPunch punch, MotionGraphic animation) {
+                          MapPin map, EdlPunch punch, MotionGraphic animation, String scene) {
+
+        public EdlShot(String id, String sceneId, String type, double start, double end, String asset,
+                       String motion, String text, String transition, String media, String credit, MapPin map,
+                       EdlPunch punch, MotionGraphic animation) {
+            this(id, sceneId, type, start, end, asset, motion, text, transition, media, credit, map, punch, animation,
+                    null);
+        }
 
         public EdlShot(String id, String sceneId, String type, double start, double end, String asset,
                        String motion, String text, String transition, String media, String credit, MapPin map,
                        EdlPunch punch) {
             this(id, sceneId, type, start, end, asset, motion, text, transition, media, credit, map, punch, null);
+        }
+
+        public EdlShot withEnd(double newEnd) {
+            return new EdlShot(id, sceneId, type, start, newEnd, asset, motion, text, transition, media, credit, map,
+                    punch, animation, scene);
         }
     }
 

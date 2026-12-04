@@ -32,6 +32,7 @@ import com.storyforge.orchestrator.stage.Stage;
 import com.storyforge.orchestrator.stage.StageContext;
 import com.storyforge.orchestrator.stage.StageWorker;
 import com.storyforge.orchestrator.visual.CardRenderer;
+import com.storyforge.orchestrator.visual.SceneDirector;
 import java.math.BigDecimal;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -55,6 +56,8 @@ import tools.jackson.core.type.TypeReference;
 public class AssetsStage implements StageWorker {
 
     private static final String GRAPHICS = "storyforge-graphics";
+    /** Moments with no footage that Claude animated in the channel's design kit (render-svc GeneratedScene). */
+    public static final String SCENES = "claude-scene";
     public static final String HOST = "bipath-host";
     /** Average brightness (0-255) under which a picture reads as black on screen, and the level it is lifted to. */
     static final double DARK_MEAN = 42;
@@ -88,11 +91,13 @@ public class AssetsStage implements StageWorker {
     private final CharacterHost characterHost;
     private final MusicPlanner music;
     private final BeatGrid beatGrid;
+    private final SceneDirector sceneDirector;
 
     public AssetsStage(ImageProvider images, FormatRegistry formats, StoryForgeProperties properties,
                        RealMediaFinder finder, LlmRouter llm, FilmClipFinder clipFinder,
                        PreferencesService preferences, QuotaWaiter quotaWaiter, CharacterHost characterHost,
-                       MusicPlanner music, BeatGrid beatGrid) {
+                       MusicPlanner music, BeatGrid beatGrid, SceneDirector sceneDirector) {
+        this.sceneDirector = sceneDirector;
         this.music = music;
         this.beatGrid = beatGrid;
         this.quotaWaiter = quotaWaiter;
@@ -482,6 +487,15 @@ public class AssetsStage implements StageWorker {
         Map<String, RealMediaFinder.Found> real = realMedia(context, shots, taken, seenPictures);
         Set<String> notAi = new HashSet<>(taken);
         notAi.addAll(real.keySet());
+        // A film video's moments with no footage become short animations Claude writes in the channel's look,
+        // not AI pictures (which read as random next to the film).
+        Map<String, SceneDirector.Made> animated = Map.of();
+        if (!clips.isEmpty() && sceneDirector.enabled()) {
+            Set<String> gaps = shots.shots().stream().filter(s -> !notAi.contains(s.id()) && !s.graphic())
+                    .map(Shot::id).collect(java.util.stream.Collectors.toSet());
+            animated = sceneDirector.direct(context, shots, gaps, style.promptPrefix());
+            notAi.addAll(animated.keySet());
+        }
         Set<String> allowedNew = budget(context, shots, style, notAi);
         Set<String> stockUsed = new HashSet<>(real.values().stream().map(RealMediaFinder.Found::key).toList());
         List<Shot> missing = new ArrayList<>();
@@ -531,6 +545,19 @@ public class AssetsStage implements StageWorker {
                 assets.add(new Asset(shot.id(), context.files().relative(found.file()), shot.type(), found.provider(),
                         "real", found.key(), shot.seed(), BigDecimal.ZERO, false, found.license(), found.media(),
                         found.credit()));
+                continue;
+            }
+            SceneDirector.Made scene = animated.get(shot.id());
+            if (scene != null) {
+                Path poster = scene.poster();
+                if (poster == null || !Files.isRegularFile(poster)) {
+                    poster = context.files().path(Stage.ASSETS, shot.id() + ".png");
+                    CardRenderer.kineticText(poster, video.width(), video.height(), shot.seed(), scene.ref().line());
+                }
+                context.usage().provider(SCENES);
+                assets.add(new Asset(shot.id(), context.files().relative(poster), shot.type(), SCENES, "remotion",
+                        scene.ref().idea(), shot.seed(), BigDecimal.ZERO, false, LicenseRecord.generated(SCENES),
+                        "scene", null, scene.ref()));
                 continue;
             }
             String name = shot.id() + ".png";
@@ -589,6 +616,11 @@ public class AssetsStage implements StageWorker {
             if (FootageReport.AI_PICTURE.equals(type) || FootageReport.REUSED.equals(type)) {
                 pictures.add(new FootageReport.Picture(shot.id(), Math.round(shot.duration() * 10) / 10.0,
                         asset.provider(), pictureReason(type, shot, clips)));
+            } else if (FootageReport.ANIMATED_SCENE.equals(type) && asset.scene() != null) {
+                pictures.add(new FootageReport.Picture(shot.id(), Math.round(shot.duration() * 10) / 10.0,
+                        asset.provider(), (asset.scene().id().startsWith("line_") ? "kinetic line (scene failed): "
+                                : "Claude scene: ") + (asset.scene().idea() == null || asset.scene().idea().isBlank()
+                                ? asset.scene().line() : asset.scene().idea())));
             }
         }
         Map<Integer, List<String>> moments = new TreeMap<>();
@@ -627,6 +659,9 @@ public class AssetsStage implements StageWorker {
         }
         if ("map".equals(asset.media())) {
             return "map";
+        }
+        if ("scene".equals(asset.media())) {
+            return FootageReport.ANIMATED_SCENE;
         }
         if ("reused-fallback".equals(asset.provider())) {
             return FootageReport.REUSED;

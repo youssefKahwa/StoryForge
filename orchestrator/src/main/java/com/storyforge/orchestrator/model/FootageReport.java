@@ -14,6 +14,8 @@ public record FootageReport(double durationSec, Map<String, Double> secondsByTyp
 
     public static final String AI_PICTURE = "ai_picture";
     public static final String REUSED = "reused";
+    /** A moment with no footage that Claude animated (or its kinetic line, if the scene failed). */
+    public static final String ANIMATED_SCENE = "animated_scene";
 
     /** what: "moment 12" or "picture shot_004"; shots: every shot that shows it. */
     public record Repeat(String what, List<String> shots) {

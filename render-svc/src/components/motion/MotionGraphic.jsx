@@ -2,16 +2,16 @@ import React from 'react';
 import { AbsoluteFill, interpolate, random, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 import { BRAND, body, extrude, headline } from '../../brand';
 import { EASE, EXIT_FRAMES, SPRING, tween } from '../../motion';
+import { PAPER, RED, Stage, Title, pop } from '../../kit';
 
 /**
  * The motion kit: animated explainers in the BiPath look (white block letters with the slate extrusion, sky blue,
  * night), drawn over the blurred footage of the moment. Claude picks the template and the words; every item appears
- * at its `at` (seconds in the video), on the word the narrator says it.
+ * at its `at` (seconds in the video), on the word the narrator says it. The stage, the title and the springs come
+ * from the channel's design kit (src/kit), which Claude's own scenes use too.
  */
 
-const RED = '#e0483c';
 const STRING_RED = '#c8322a';
-const PAPER = '#efe9dd';
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' };
 
 const accentOf = (graphic) => (graphic.accent === 'red' ? RED : BRAND.sky);
@@ -19,42 +19,6 @@ const accentOf = (graphic) => (graphic.accent === 'red' ? RED : BRAND.sky);
 /** Frame (inside the shot) at which item i appears. */
 const atFrame = (item, shotStart, fps, fallback) => (item && item.at != null
   ? Math.max(0, Math.round((item.at - shotStart) * fps)) : fallback);
-
-/** 0 -> 1 spring from a frame; 0 before it. */
-const pop = (frame, from, fps, config = SPRING.settle) => (frame < from ? 0
-  : Math.min(1, spring({ frame: frame - from, fps, config })));
-
-/**
- * The stage every template sits on: a soft slate-blue glow (the channel's colour) in the middle over the blurred
- * footage, darker at the edges. Over a dark film scene, already blurred and dimmed, a plain dark veil made the whole
- * frame black before the first item appeared (QA's black-frame check failed run 198 on a quote); the glow keeps the
- * centre above the black threshold whatever the footage.
- */
-const Stage = ({ children, leave }) => (
-  <AbsoluteFill style={{
-    background: 'radial-gradient(ellipse at 50% 45%, rgba(48,72,96,0.42) 0%, rgba(30,45,62,0.42) 45%, rgba(11,15,23,0.62) 100%)',
-    opacity: 1 - leave,
-  }}>
-    {children}
-  </AbsoluteFill>
-);
-
-const Title = ({ text, frame, fps, accent, top = 96 }) => {
-  if (!text) return null;
-  const p = pop(frame, 0, fps);
-  return (
-    <div style={{ position: 'absolute', top, left: 0, right: 0, textAlign: 'center' }}>
-      <div style={{
-        display: 'inline-block', fontFamily: headline, fontSize: 64, color: BRAND.white, letterSpacing: 2,
-        textTransform: 'uppercase', textShadow: extrude(5), opacity: p, transform: `translateY(${(1 - p) * -30}px)`,
-      }}>{text}</div>
-      <div style={{
-        margin: '18px auto 0', height: 5, borderRadius: 3, backgroundColor: accent, boxShadow: `0 0 16px ${accent}`,
-        width: pop(frame, 6, fps, { damping: 30 }) * 220,
-      }} />
-    </div>
-  );
-};
 
 // ---- versus: two sides --------------------------------------------------------------------------------------
 

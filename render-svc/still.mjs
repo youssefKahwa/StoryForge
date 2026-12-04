@@ -1,6 +1,6 @@
 // Usage: node still.mjs <props.json> <out.png>
 // props.json: { "background": "<absolute image path or null>", "text": "...", "palette": [...] }
-import { bundle } from '@remotion/bundler';
+import { bundleProject } from './bundle.mjs';
 import { ensureBrowser, renderStill, selectComposition } from '@remotion/renderer';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -29,7 +29,7 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 
 try {
   await ensureBrowser();
-  const serveUrl = await bundle({ entryPoint: path.join(here, 'src', 'index.jsx') });
+  const serveUrl = await bundleProject(here);
   const inputProps = {
     ...props,
     background: backgroundFile ? `http://127.0.0.1:${server.address().port}/background` : null,

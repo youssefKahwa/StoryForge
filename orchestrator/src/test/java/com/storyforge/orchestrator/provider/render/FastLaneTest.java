@@ -25,6 +25,19 @@ class FastLaneTest {
     }
 
     @Test
+    void aClaudeSceneIsDrawnByRemotion() {
+        Edl edl = edl(List.of(
+                shot("a", "establishing", 0, 10, "cut", "clip", null),
+                shot("b", "scene", 10, 18, "cut", "scene", null),
+                shot("c", "detail", 18, 30, "cut", "clip", null)), List.of(), false);
+
+        List<FastLane.Range> ranges = FastLane.plan(edl);
+
+        assertThat(ranges).anyMatch(r -> r.designed() && r.from() <= 300 && r.to() >= 540);
+        assertThat(ranges.get(0).designed()).isFalse();
+    }
+
+    @Test
     void plainShotsGoToFfmpegAndDesignedOnesToRemotion() {
         Edl edl = edl(List.of(
                 shot("a", "establishing", 0, 10, "cut", "clip", null),

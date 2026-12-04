@@ -1,7 +1,7 @@
 // Usage: node ident.mjs <props.json> <assetDir> <out.mp4>
 // Renders the channel intro or outro (ChannelIdent.jsx, composition "IdentDemo") silently; the orchestrator adds
 // the voice, the sounds and the music. props: {kind, variant, durationInFrames, beats?}; assetDir holds logo.jpg.
-import { bundle } from '@remotion/bundler';
+import { bundleProject } from './bundle.mjs';
 import { ensureBrowser, renderMedia, selectComposition } from '@remotion/renderer';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -32,7 +32,7 @@ try {
   const inputProps = { ...props, logo: `${base}/logo.jpg`, mouthPattern: '', mouth: [0], hostClip: '' };
   const glMode = process.env.RENDER_GL || 'angle';
   const chromiumOptions = glMode === 'default' ? {} : { gl: glMode };
-  const serveUrl = await bundle({ entryPoint: path.join(here, 'src', 'index.jsx') });
+  const serveUrl = await bundleProject(here);
   const composition = await selectComposition({ serveUrl, id: 'IdentDemo', inputProps, chromiumOptions });
   let lastReported = -1;
   await renderMedia({

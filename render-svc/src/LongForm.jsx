@@ -5,6 +5,7 @@ import { KenBurnsImage } from './components/KenBurnsImage';
 import { MediaShot } from './components/MediaShot';
 import { KineticText } from './components/KineticText';
 import { MotionGraphic, isMotion } from './components/motion/MotionGraphic';
+import { GeneratedScene } from './components/GeneratedScene';
 import { ChapterCard } from './components/ChapterCard';
 import { FilmLook } from './components/FilmLook';
 import { Captions } from './components/Captions';
@@ -16,7 +17,7 @@ import { OVERLAP_FRAMES, PunchIn, TransitionOverlay, enterStyle, exitStyle } fro
 const CHAPTER_FRAMES = 105;
 const OUTRO_FADE_FRAMES = 12;
 
-const isGraphic = (type) => ['kinetic_text', 'map', 'timeline', 'chart'].includes(type);
+const isGraphic = (type) => ['kinetic_text', 'map', 'timeline', 'chart', 'scene'].includes(type);
 
 const assetUrl = (base, file) => `${base}/${file.split('/').map(encodeURIComponent).join('/')}`;
 
@@ -68,9 +69,11 @@ const Shot = ({ shot, index, shots, assetBase, durationInFrames }) => {
   const content = isGraphic(shot.type) ? (
     <>
       <Backdrop shot={backdrop(shots, index)} assetBase={assetBase} durationInFrames={durationInFrames} />
-      {isMotion(shot.animation)
-        ? <MotionGraphic graphic={shot.animation} shotStart={shot.start} durationInFrames={visible} />
-        : <KineticText text={shot.text || ''} durationInFrames={visible} />}
+      {shot.type === 'scene'
+        ? <GeneratedScene id={shot.scene} text={shot.text} durationInFrames={visible} />
+        : isMotion(shot.animation)
+          ? <MotionGraphic graphic={shot.animation} shotStart={shot.start} durationInFrames={visible} />
+          : <KineticText text={shot.text || ''} durationInFrames={visible} />}
     </>
   ) : <MediaShot shot={shot} src={assetUrl(assetBase, shot.asset)} durationInFrames={durationInFrames} />;
   return (

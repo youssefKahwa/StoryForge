@@ -11,6 +11,7 @@ import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Overlay;
 import com.storyforge.orchestrator.model.Scene;
 import com.storyforge.orchestrator.model.ShotList;
+import com.storyforge.orchestrator.model.ShotType;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,18 +30,36 @@ public final class EdlBuilder {
     public static Edl build(Frame frame, List<Scene> scenes, Alignment alignment, ShotList shotList,
                             AssetManifest assets, Outline outline, List<EdlAudio> audio,
                             List<EdlCaption> captions, Edl.EdlStyle style, List<Overlay> overlays) {
-        List<EdlShot> shots = shotList.shots().stream().map(shot -> new EdlShot(
-                shot.id(), shot.sceneId(), shot.type(), shot.start(), shot.end(),
-                assets.forShot(shot.id()).map(AssetManifest.Asset::file)
-                        .orElseThrow(() -> new IllegalStateException("No asset for " + shot.id())),
-                shot.motion(), shot.text(), "cut",
-                assets.forShot(shot.id()).map(AssetManifest.Asset::media).orElse("ai"),
-                assets.forShot(shot.id()).map(AssetManifest.Asset::credit).orElse(null), null, null,
-                shot.animation())).toList();
+        List<EdlShot> shots = collapseScenes(shotList.shots().stream().map(shot -> {
+            AssetManifest.Asset asset = assets.forShot(shot.id())
+                    .orElseThrow(() -> new IllegalStateException("No asset for " + shot.id()));
+            AssetManifest.SceneRef scene = asset.scene();
+            if (scene != null) {
+                // A Claude scene: drawn by Remotion over the blurred neighbouring footage, its line as the fallback.
+                return new EdlShot(shot.id(), shot.sceneId(), ShotType.SCENE, shot.start(), shot.end(), asset.file(),
+                        "none", scene.line(), "cut", asset.media(), null, null, null, null, scene.id());
+            }
+            return new EdlShot(shot.id(), shot.sceneId(), shot.type(), shot.start(), shot.end(), asset.file(),
+                    shot.motion(), shot.text(), "cut", asset.media(), asset.credit(), null, null, shot.animation());
+        }).toList());
         List<EdlChapter> chapters = chapters(scenes, alignment, outline);
         return new Edl(VERSION, frame.width(), frame.height(), frame.fps(), alignment.durationSec(), null,
                 shots, audio, captions, chapters, style,
                 clearOfChapters(overlays == null ? List.of() : overlays, chapters, frame.fps()), null);
+    }
+
+    /** The shots one Claude scene spans become one shot, so the animation plays through without a cut. */
+    static List<EdlShot> collapseScenes(List<EdlShot> shots) {
+        List<EdlShot> out = new ArrayList<>();
+        for (EdlShot shot : shots) {
+            EdlShot last = out.isEmpty() ? null : out.get(out.size() - 1);
+            if (last != null && shot.scene() != null && shot.scene().equals(last.scene())) {
+                out.set(out.size() - 1, last.withEnd(shot.end()));
+            } else {
+                out.add(shot);
+            }
+        }
+        return out;
     }
 
     /** Chapter cards (every chapter but the first) last this many frames: render-svc LongForm CHAPTER_FRAMES. */

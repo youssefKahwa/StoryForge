@@ -264,7 +264,8 @@ public class AssembleStage implements StageWorker {
         edl = edl.withShots(edl.shots().stream().map(shot -> new Edl.EdlShot(shot.id(), shot.sceneId(), shot.type(),
                 shot.start(), shot.end(), shot.asset(), shot.motion(), shot.text(),
                 transitions.getOrDefault(shot.id(), TransitionPlanner.CUT), shot.media(), shot.credit(),
-                maps.get(shot.id()), punches.get(shot.id()), shot.animation())).toList());
+                maps.get(shot.id()), shot.scene() == null ? punches.get(shot.id()) : null, shot.animation(),
+                shot.scene())).toList());
 
         edl = withHost(context, edl, alignment);
         edl = withSubscribe(context, edl);

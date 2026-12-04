@@ -1,5 +1,5 @@
 // Usage: node render.mjs <edl.json> <runDir> <out.mp4> [compositionId]
-import { bundle } from '@remotion/bundler';
+import { bundleProject } from './bundle.mjs';
 import { ensureBrowser, renderMedia, selectComposition } from '@remotion/renderer';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -71,7 +71,8 @@ const assetBase = `http://127.0.0.1:${server.address().port}`;
 try {
   await ensureBrowser();
   console.log('Bundling...');
-  const serveUrl = await bundle({ entryPoint: path.join(here, 'src', 'index.jsx') });
+  // The run's Claude-made scenes (assets/scenes/index.jsx), when it has any.
+  const serveUrl = await bundleProject(here, path.join(root, 'assets', 'scenes', 'index.jsx'));
   const inputProps = ranges ? { edl: { ...edl, audio: [] }, assetBase, ranges } : { edl: renderEdl, assetBase };
   const composition = await selectComposition({ serveUrl, id: compositionId, inputProps, chromiumOptions });
   console.log(`Rendering ${composition.durationInFrames} frames at ${composition.fps} fps`);

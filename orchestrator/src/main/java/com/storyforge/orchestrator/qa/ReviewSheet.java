@@ -44,7 +44,8 @@ public class ReviewSheet {
             "footage", new Color(70, 200, 120), "animated_text", new Color(120, 170, 255),
             "host", new Color(255, 200, 80), "map", new Color(120, 170, 255),
             "ai_picture", new Color(255, 90, 90), "reused", new Color(255, 60, 160),
-            "real_media", new Color(90, 220, 230), "backdrop", new Color(255, 0, 0));
+            "real_media", new Color(90, 220, 230), "backdrop", new Color(255, 0, 0),
+            "animated_scene", new Color(190, 120, 255));
 
     /** at: the time in the final video; kind: the type of picture; spoken: the words said during the shot. */
     public record Tile(String shotId, double at, double seconds, String kind, String spoken) {

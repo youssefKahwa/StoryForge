@@ -5,6 +5,7 @@ import { NUDGE_FRAMES, SubscribeDemo } from './components/SubscribeNudge';
 import { HostBubble } from './components/HostBubble';
 import { ChannelIdent } from './components/ChannelIdent';
 import { LogoMouth } from './components/LogoMouth';
+import { SceneCheck } from './components/GeneratedScene';
 import { BRAND, Snow, body } from './brand';
 import { Short } from './Short';
 import { Thumbnail } from './Thumbnail';
@@ -119,6 +120,16 @@ export const Root = () => (
         durationInFrames: Math.max(1, Math.round(props.edl.durationSec * props.edl.fps)),
         fps: props.edl.fps,
       })}
+    />
+    <Composition
+      id="SceneCheck"
+      component={SceneCheck}
+      width={1920}
+      height={1080}
+      fps={30}
+      durationInFrames={150}
+      defaultProps={{ id: '', durationInFrames: 150 }}
+      calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, props.durationInFrames) })}
     />
     <Composition
       id="SubscribeDemo"

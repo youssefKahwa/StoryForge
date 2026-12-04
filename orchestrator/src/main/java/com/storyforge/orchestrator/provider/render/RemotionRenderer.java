@@ -34,9 +34,11 @@ public class RemotionRenderer implements RenderProvider {
     /** More "tab closed" errors than this in the log tail: the browser is gone, stop instead of waiting. */
     private static final int CRASH_LINES = 20;
     private static final Logger log = LoggerFactory.getLogger(RemotionRenderer.class);
-    private static final List<String> SYNCED = List.of("package.json", "render.mjs", "still.mjs", "ident.mjs", "src");
+    private static final List<String> SYNCED = List.of("package.json", "render.mjs", "still.mjs", "ident.mjs",
+            "bundle.mjs", "scenes.mjs", "src");
     private static final int TAIL = 3000;
     private static final long STILL_TIMEOUT_SECONDS = 300;
+    private static final long SCENE_CHECK_TIMEOUT_SECONDS = 900;
 
     private final StoryForgeProperties.RenderSvc config;
     private final Path installDir;
@@ -564,6 +566,49 @@ public class RemotionRenderer implements RenderProvider {
             Thread.currentThread().interrupt();
             throw new MediaException("Interrupted during thumbnail render", e);
         }
+    }
+
+    /** A scene's check render: ok with its frames (quarter size), or the error the renderer gave. */
+    public record SceneCheck(boolean ok, String error, List<String> frames) {
+    }
+
+    /**
+     * Renders three frames of each scene in the registry (scenes.mjs, one bundle for all), so a scene that does not
+     * compile, throws or draws nothing is found before the long render. checks: [{id, durationInFrames}].
+     */
+    public Map<String, SceneCheck> checkScenes(Path registry, List<Map<String, Object>> checks, Path outDir) {
+        syncSources();
+        Path logFile = outDir.resolve("check.log");
+        try {
+            Files.createDirectories(outDir);
+            Files.deleteIfExists(outDir.resolve("results.json"));
+            Path checksJson = outDir.resolve("checks.json");
+            Files.writeString(checksJson, json.writeValueAsString(checks), StandardCharsets.UTF_8);
+            Process process = new ProcessBuilder(config.node(), installDir.resolve("scenes.mjs").toString(),
+                    registry.toAbsolutePath().toString(), checksJson.toAbsolutePath().toString(),
+                    outDir.toAbsolutePath().toString())
+                    .directory(installDir.toFile()).redirectErrorStream(true).redirectOutput(logFile.toFile()).start();
+            if (!com.storyforge.orchestrator.media.Processes.waitFor(process, SCENE_CHECK_TIMEOUT_SECONDS,
+                    TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new MediaException("Scene check timed out");
+            }
+            Path results = outDir.resolve("results.json");
+            if (!Files.isRegularFile(results)) {
+                throw new MediaException("Scene check wrote no results: " + last(tail(logFile), 1500));
+            }
+            return json.readValue(results.toFile(),
+                    new tools.jackson.core.type.TypeReference<Map<String, SceneCheck>>() { });
+        } catch (IOException e) {
+            throw new MediaException("Cannot check scenes with Remotion", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MediaException("Interrupted during the scene check", e);
+        }
+    }
+
+    private static String last(String text, int chars) {
+        return text.substring(Math.max(0, text.length() - chars));
     }
 
     private void syncSources() {

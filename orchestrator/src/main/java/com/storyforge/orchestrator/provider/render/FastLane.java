@@ -44,7 +44,7 @@ public final class FastLane {
     /** Gaps shorter than this between two designed ranges are drawn by Remotion too (fewer joins). */
     static final int MERGE_GAP = 24;
     static final Set<String> PLAIN_MEDIA = Set.of("clip", "footage", "host", "ai");
-    static final Set<String> GRAPHIC_TYPES = Set.of("kinetic_text", "map", "timeline", "chart");
+    static final Set<String> GRAPHIC_TYPES = Set.of("kinetic_text", "map", "timeline", "chart", "scene");
 
     /** Ken Burns moves, as in KenBurnsImage.jsx: scale, x %, y % from -> to. */
     private static final Map<String, double[]> MOTIONS = Map.of(
