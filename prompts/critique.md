@@ -1,5 +1,5 @@
 ---
-version: 0.9.0
+version: 1.0.0
 tier: fast
 ---
 ## system
@@ -36,8 +36,9 @@ Calibration, use the whole scale:
   caps hook at 5.
 - ending_payoff: 8+ only if the last scene pays off the big question, recaps the planted clues, gives the meaning or
   a reversal, answers one objection a viewer would raise, asks one specific question and recommends one related film.
-- human_voice: high when it sounds like a real, passionate person talking to one viewer (contractions, opinions,
-  reactions, questions, humor where it fits); 6 or less when it reads like an essay or AI narration.
+- human_voice: high when it sounds like a real, passionate storyteller talking to one viewer (contractions,
+  reactions, a rare opinion, humour that comes from the story); 6 or less when it reads like an essay or AI narration,
+  or when it talks about the film more than it tells it.
 - spoken_flow: read it ALOUD in your head at speaking speed. High when it flows in breath groups (most sentences 8-18
   words, ideas linked with "and / so / but", a rare short punch line, the key word at the end of the sentence);
   6 or less when it is essay prose (asides between commas, colons, lists of names, long nested sentences) or a chain
@@ -57,7 +58,19 @@ Hunt for these and flag each one with the scene id (quote the line):
   nights.") are a scene, and a run of short payoff beats ("The gas line. The father who left.") is a montage: neither
   is a list.
 - Spoiler: the twist or the ending revealed, or hinted by name, before the outline's payoff beat (in the hook, a
-  take, a chapter, an aside). Major.
+  take, a chapter, an aside, a turn like "before we meet the famous man, we meet the man who needed him"). Also a
+  spoiler: a clue of the twist flagged before the payoff ("remember that", "keep that in mind", "notice", "the film
+  slips it past you", "you'll see why by the end"), or a fact about how the film hides its twist (single frames,
+  editing tricks, a director's hint, an analysis) told before it. Major.
+- Off-story detour: between the hook and the payoff, a warning about the video ("this one is long, focus"), the
+  film's reception or controversies, what fans, critics or any group make of it, a verdict on a character, or a
+  character discussed before the story introduces him. Major, and in the scene right after the hook it also caps
+  story_drive at 6.
+- A borrowed or sarcastic joke: a joke from the inspiration videos, a joke about the viewer or the audience, or a
+  sarcasm bit ("Of course it would. Obviously."). Major. A dry reaction to something absurd a character does is fine.
+- Talking about the film instead of telling it: more than about 15% commentary, more than one "I think" in a chapter,
+  a modern-life parallel more than once, a question to the viewer more often than every minute. Minor, major when it
+  takes over a chapter.
 - Reporting instead of living: a scene told from a distance in the past tense ("He had met Tyler on a plane, who
   told him...") where the characters' exchange could be acted out as it happens. Major.
 - A twist that lands with no clue planted before it, or with no recap of the clues after it, or a chapter that ends

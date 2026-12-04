@@ -10,6 +10,7 @@ import com.storyforge.orchestrator.script.NarrationStyle;
 import com.storyforge.orchestrator.script.SfmParseException;
 import com.storyforge.orchestrator.script.SfmParser;
 import com.storyforge.orchestrator.script.SpokenCheck;
+import com.storyforge.orchestrator.script.StoryCheck;
 import com.storyforge.orchestrator.stage.Stage;
 import com.storyforge.orchestrator.stage.StageContext;
 import com.storyforge.orchestrator.stage.StageWorker;
@@ -74,6 +75,7 @@ public class CritiqueStage implements StageWorker {
         int targetWords = (int) Math.round(targetSeconds * wordsPerMinute / 60.0 * SPEECH_SHARE);
         Version best = null;
         String story = style.vars(context).get("story");
+        String payoffBeat = StoryCheck.payoffBeat(outline);
         int maxRewrites = properties.llm().maxRewrites();
         for (int round = 0; round <= maxRewrites; round++) {
             Critique critique = llm.json(context, stage(), "critique",
@@ -85,8 +87,10 @@ public class CritiqueStage implements StageWorker {
                     tolerance, wordsPerMinute);
             SpokenCheck.Result spoken = SpokenCheck.check(scenes);
             critique = critique.withSpoken(spoken.flags(), spoken.hasMajor());
-            log.info("Run {} critique round {}: spoken check {} ({} flags)", context.run().id(), round, spoken.stats(),
-                    spoken.flags().size());
+            StoryCheck.Result told = StoryCheck.check(scenes, payoffBeat);
+            critique = critique.withSpoken(told.flags(), told.hasMajor());
+            log.info("Run {} critique round {}: spoken check {} ({} flags), story check {} flag(s)", context.run().id(),
+                    round, spoken.stats(), spoken.flags().size(), told.flags().size());
             Version version = new Version(markup, scenes, critique);
             if (best == null || better(critique, best.critique())) {
                 best = version;
@@ -180,10 +184,28 @@ public class CritiqueStage implements StageWorker {
         return scenes.stream().mapToInt(scene -> scene.words().size()).sum();
     }
 
+    /**
+     * Which version to keep: the one with fewer open major problems first (a rewrite that fixes them is never thrown
+     * away for a slightly higher score), then the right length (a trim can still fix that), then the score.
+     */
     static boolean better(Critique candidate, Critique current) {
+        long candidateMajors = openMajors(candidate);
+        long currentMajors = openMajors(current);
+        if (candidateMajors != currentMajors) {
+            return candidateMajors < currentMajors;
+        }
         if (candidate.lengthOk() != current.lengthOk()) {
             return candidate.lengthOk();
         }
         return candidate.average() > current.average();
+    }
+
+    /** Major and critical flags still open; the length flag is left out (a trim fixes it after the rewrites). */
+    static long openMajors(Critique critique) {
+        return critique.flags() == null ? 0 : critique.flags().stream()
+                .filter(flag -> !(flag.issue() != null && flag.issue().startsWith("Script runs about")))
+                .filter(flag -> !flag.resolved()
+                        && ("major".equalsIgnoreCase(flag.severity()) || "critical".equalsIgnoreCase(flag.severity())))
+                .count();
     }
 }
