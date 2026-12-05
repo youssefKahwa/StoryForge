@@ -1,7 +1,22 @@
 import React from 'react';
-import { AbsoluteFill, random, useCurrentFrame, useVideoConfig } from 'remotion';
-import { loadFont as loadBungee } from '@remotion/google-fonts/Bungee';
-import { loadFont as loadInter } from '@remotion/google-fonts/Inter';
+import { AbsoluteFill, continueRender, delayRender, random, useCurrentFrame, useVideoConfig } from 'remotion';
+// The channel fonts ship with render-svc (SIL Open Font License): a render never waits on the network for them.
+import bungeeLatin from './fonts/bungee-400-latin.woff2';
+import interLatin from './fonts/inter-latin.woff2';
+
+/** Registers a bundled font and holds the render until it is ready; a font that fails never blocks the render. */
+const localFont = (family, url, weight) => {
+  if (typeof document === 'undefined' || typeof FontFace === 'undefined') {
+    return family;
+  }
+  const handle = delayRender(`Loading the ${family} font`);
+  const face = new FontFace(family, `url(${url}) format('woff2')`, { weight, style: 'normal' });
+  face.load()
+    .then(() => document.fonts.add(face))
+    .catch((err) => console.error(`The ${family} font did not load`, err))
+    .finally(() => continueRender(handle));
+  return family;
+};
 
 /** BiPath channel look, sampled from the logo: white block letters, slate-blue 3D extrusion, evil-eye blues. */
 export const BRAND = {
@@ -13,8 +28,9 @@ export const BRAND = {
   black: '#000000',
 };
 
-export const headline = loadBungee('normal', { weights: ['400'], subsets: ['latin'] }).fontFamily;
-export const body = loadInter('normal', { weights: ['500', '600', '700'], subsets: ['latin'] }).fontFamily;
+export const headline = localFont('Bungee', bungeeLatin, '400');
+// Inter is one variable font file for every weight the channel uses.
+export const body = localFont('Inter', interLatin, '500 700');
 
 /** The logo's block shadow: a solid slate extrusion down-right, then a soft drop shadow. */
 export const extrude = (depth = 8, color = BRAND.slate) => {
