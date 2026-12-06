@@ -373,7 +373,7 @@ class FootagePlannerTest {
     private static FootagePlanner gated(List<Segment> segments) {
         StoryGate.Cast cast = new StoryGate.Cast(List.of(
                 new StoryGate.Person("Lead", List.of(), "", true, List.of()),
-                new StoryGate.Person("Tyler Durden", List.of("Tyler"), "", false, List.of(2))), List.of(), List.of(), List.of());
+                new StoryGate.Person("Tyler Durden", List.of("Tyler"), "", false, List.of(2))), List.of(), List.of(), List.of(), List.of());
         Alignment alignment = new Alignment("test", 100,
                 List.of(new Alignment.Word("Tyler", 60, 60.4, "01")), List.of(new Alignment.SceneSpan("01", 0, 100)));
         return new FootagePlanner(segments, 2, List.of(), StoryGate.of(cast, segments, alignment, 90));

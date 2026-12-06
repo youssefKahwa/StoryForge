@@ -65,7 +65,7 @@ class StoryGateTest {
     }
 
     private static StoryGate gate(List<Person> people, List<Event> events, List<Integer> spoilers) {
-        return StoryGate.of(new Cast(people, events, spoilers, List.of(3)), segments(), alignment(), PAYOFF);
+        return StoryGate.of(new Cast(people, events, spoilers, List.of(3), null), segments(), alignment(), PAYOFF);
     }
 
     private static Person person(String name, List<String> aliases, String intro, Integer... tiles) {

@@ -343,7 +343,10 @@ class FootageRequest(BaseModel):
 # Uploads that are not the work itself (reviews, reactions, edits) are never used as footage.
 NOT_FOOTAGE = NOT_A_SINGLE_WORK + ("review", "explained", "ending explained", "analysis", "breakdown", "theory",
                                    "amv", "edit ", "tiktok", "#shorts", "podcast", "interview", "reacts",
-                                   "behind the scenes", "making of", "honest trailer", "pitch meeting", "everything wrong")
+                                   "behind the scenes", "making of", "honest trailer", "pitch meeting", "everything wrong",
+                                   "education", "music from", "soundtrack", "remix", "lyrics", "but it's",
+                                   # burned-in subtitles in another language
+                                   "altyaz", "subtit", "legendad", "vostfr", "sub esp", "napisy")
 
 
 @app.post("/footage")

@@ -113,6 +113,9 @@ public class FilmClipFinder {
     static final double MAX_SHOT = 14;
     private static final int MAX_QUERIES = 8;
     private static final int VIDEOS_PER_QUERY = 2;
+    private static final int MAX_STORY_QUERIES = 10;
+    /** How much one video may add to the library for the moments it narrates. */
+    private static final double STORY_SECONDS = 35 * 60;
     private static final double LIBRARY_SECONDS = 45 * 60;
     private static final int MIN_LIBRARY_VIDEOS = 6;
     /** Less different footage than this share of the video: search wider once, before repeating anything. */
@@ -206,11 +209,18 @@ public class FilmClipFinder {
                     }
                 }
             }
+            Story story = story(context, work, usable(segments, moments), moments, alignment, scenes);
+            if (fetchMissing(context, work, dir, story.missing())) {
+                segments = index.segments(sources(work, dir, false), dir);
+                moments = catalog(context, work, segments, dir);
+                if (main.isPresent()) {
+                    timeline = creatorTimeline(context, work, main.get(), segments, dir);
+                }
+                story = story(context, work, usable(segments, moments), moments, alignment, scenes);
+            }
+            StoryGate gate = story.gate();
             Map<Integer, CatalogEntry> described = moments;
-            List<Segment> usable = segments.stream().filter(s -> {
-                CatalogEntry entry = described.get(s.moment());
-                return entry != null && !entry.text();
-            }).toList();
+            List<Segment> usable = usable(segments, moments);
             List<Shot> candidates = shots.shots().stream()
                     .filter(s -> !s.graphic() && !excluded.contains(s.id()) && s.duration() <= MAX_SHOT)
                     .sorted(Comparator.comparingDouble(Shot::start)).toList();
@@ -220,7 +230,6 @@ public class FilmClipFinder {
             String creatorLines = creatorLines(timeline, main, usable);
             Set<Integer> creatorMoments = timeline == null ? Set.of() : timeline.parts().stream()
                     .map(CreatorShots.Part::moment).filter(m -> m != null).collect(Collectors.toSet());
-            StoryGate gate = gate(context, work, usable, described, alignment, scenes);
             Map<String, List<Pick>> ranked = match(context, work, candidates, usable, described, alignment,
                     creatorLines, gate);
             FootagePlanner planner = new FootagePlanner(usable, maxUses, beats, gate);
@@ -292,9 +301,55 @@ public class FilmClipFinder {
         }).mapToDouble(Segment::length).sum();
     }
 
+    /** The footage without title cards and end screens. */
+    private static List<Segment> usable(List<Segment> segments, Map<Integer, CatalogEntry> moments) {
+        return segments.stream().filter(s -> {
+            CatalogEntry entry = moments.get(s.moment());
+            return entry != null && !entry.text();
+        }).toList();
+    }
+
+    /** {@code missing}: searches for the narrated moments the library has no footage of. */
+    private record Story(StoryGate gate, List<String> missing) {
+    }
+
+    /**
+     * Looks for the narrated moments the library does not have. Trailers show the famous scenes; a story told in order
+     * also needs the quiet ones (run 233 had no footage at all of Marla's first scene). Each search is made once per
+     * work. True when the library grew.
+     */
+    private boolean fetchMissing(StageContext context, Work work, Path dir, List<String> searches) throws IOException {
+        Path file = dir.resolve("story_searches.json");
+        Set<String> done = Files.isRegularFile(file)
+                ? new LinkedHashSet<>(json.readValue(file.toFile(), new TypeReference<List<String>>() { }))
+                : new LinkedHashSet<>();
+        List<String> queries = storyQueries(work.work(), searches, done);
+        if (queries.isEmpty()) {
+            return false;
+        }
+        Path sourcesFile = dir.resolve("sources.json");
+        List<MediaSvcClient.Trailer> known = known(sourcesFile);
+        int before = known.size();
+        search(work, dir, known, queries, seconds(known) + STORY_SECONDS);
+        json.writerWithDefaultPrettyPrinter().writeValue(sourcesFile.toFile(), known);
+        done.addAll(queries);
+        json.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), done);
+        log.info("Run {}: {} video(s) added for narrated moments without footage: {}", context.run().id(),
+                known.size() - before, queries);
+        return known.size() > before;
+    }
+
+    /** New searches only, each naming the work (uploads that do not name it are refused). */
+    static List<String> storyQueries(String work, List<String> searches, Set<String> done) {
+        return (searches == null ? List.<String>of() : searches).stream().filter(q -> q != null && !q.isBlank())
+                .map(String::strip)
+                .map(q -> q.toLowerCase(Locale.ROOT).contains(work.toLowerCase(Locale.ROOT)) ? q : work + " " + q)
+                .filter(q -> !done.contains(q)).distinct().limit(MAX_STORY_QUERIES).toList();
+    }
+
     /** Who and what each moment shows, as the time it may first be on screen; no limits when the call fails. */
-    private StoryGate gate(StageContext context, Work work, List<Segment> usable, Map<Integer, CatalogEntry> moments,
-                           Alignment alignment, List<Scene> scenes) {
+    private Story story(StageContext context, Work work, List<Segment> usable, Map<Integer, CatalogEntry> moments,
+                        Alignment alignment, List<Scene> scenes) {
         try {
             Outline outline = context.files().read(Stage.OUTLINE, "outline.json", Outline.class);
             StoryGate.Cast cast = llm.json(context, Stage.ASSETS, "clip_cast", Map.of(
@@ -307,11 +362,11 @@ public class FilmClipFinder {
                             .collect(Collectors.joining("\n"))), StoryGate.Cast.class);
             StoryGate gate = StoryGate.of(cast, usable, alignment, StoryGate.payoffAt(scenes, outline, alignment));
             log.info("Run {}: story order for the footage: {}", context.run().id(), gate);
-            return gate;
+            return new Story(gate, cast.missing());
         } catch (RuntimeException e) {
             log.warn("Run {}: story order unknown, footage may run ahead of the narration: {}", context.run().id(),
                     e.getMessage());
-            return StoryGate.open();
+            return new Story(StoryGate.open(), List.of());
         }
     }
 
@@ -524,30 +579,10 @@ public class FilmClipFinder {
     private List<MediaSvcClient.Trailer> sources(Work work, Path dir, boolean wider) throws IOException {
         Files.createDirectories(dir);
         Path index = dir.resolve("sources.json");
-        List<MediaSvcClient.Trailer> known = Files.isRegularFile(index)
-                ? new ArrayList<>(json.readValue(index.toFile(), new TypeReference<List<MediaSvcClient.Trailer>>() { })
-                        .stream().filter(t -> Files.isRegularFile(t.file())).toList())
-                : new ArrayList<>();
-        double seconds = known.stream().mapToDouble(MediaSvcClient.Trailer::durationSec).sum();
+        List<MediaSvcClient.Trailer> known = known(index);
         double limit = wider ? LIBRARY_SECONDS * 2 : LIBRARY_SECONDS;
         if (wider || known.size() < MIN_LIBRARY_VIDEOS) {
-            for (String query : work.queries().stream().limit(MAX_QUERIES).toList()) {
-                if (seconds >= limit) {
-                    break;
-                }
-                try {
-                    List<String> ids = known.stream().map(MediaSvcClient.Trailer::videoId).toList();
-                    for (MediaSvcClient.Trailer video : media.footage(query, work.work(), dir, VIDEOS_PER_QUERY, ids)) {
-                        if (Files.isRegularFile(video.file()) && known.stream()
-                                .noneMatch(k -> k.videoId().equals(video.videoId()))) {
-                            known.add(video);
-                            seconds += video.durationSec();
-                        }
-                    }
-                } catch (RuntimeException e) {
-                    log.warn("No footage for '{}': {}", query, e.getMessage());
-                }
-            }
+            search(work, dir, known, work.queries().stream().limit(MAX_QUERIES).toList(), limit);
             json.writerWithDefaultPrettyPrinter().writeValue(index.toFile(), known);
         }
         List<MediaSvcClient.Trailer> all = new ArrayList<>(ownerCopies(work));
@@ -555,6 +590,37 @@ public class FilmClipFinder {
         log.info("Footage library for {}: {} video(s), {} min", work.work(), all.size(),
                 Math.round(all.stream().mapToDouble(MediaSvcClient.Trailer::durationSec).sum() / 60));
         return all;
+    }
+
+    private List<MediaSvcClient.Trailer> known(Path index) throws IOException {
+        return Files.isRegularFile(index)
+                ? new ArrayList<>(json.readValue(index.toFile(), new TypeReference<List<MediaSvcClient.Trailer>>() { })
+                        .stream().filter(t -> Files.isRegularFile(t.file())).toList())
+                : new ArrayList<>();
+    }
+
+    private static double seconds(List<MediaSvcClient.Trailer> videos) {
+        return videos.stream().mapToDouble(MediaSvcClient.Trailer::durationSec).sum();
+    }
+
+    /** Adds what these searches find to {@code known}, until it holds {@code limit} seconds. */
+    private void search(Work work, Path dir, List<MediaSvcClient.Trailer> known, List<String> queries, double limit) {
+        for (String query : queries) {
+            if (seconds(known) >= limit) {
+                return;
+            }
+            try {
+                List<String> ids = known.stream().map(MediaSvcClient.Trailer::videoId).toList();
+                for (MediaSvcClient.Trailer video : media.footage(query, work.work(), dir, VIDEOS_PER_QUERY, ids)) {
+                    if (Files.isRegularFile(video.file())
+                            && known.stream().noneMatch(k -> k.videoId().equals(video.videoId()))) {
+                        known.add(video);
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.warn("No footage for '{}': {}", query, e.getMessage());
+            }
+        }
     }
 
     /** Films or episodes the owner put in library/films whose file name contains the work's title. */

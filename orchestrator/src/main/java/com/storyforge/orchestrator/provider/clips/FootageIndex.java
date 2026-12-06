@@ -111,7 +111,7 @@ final class FootageIndex {
     static final double MAX_SEGMENT = 9;
     private static final int TILES_PER_PROMO = 200;
     private static final int TILES_PER_FILM = 220;
-    private static final int MAX_TILES = 800;
+    private static final int MAX_TILES = 1500;
 
     private final FfmpegService ffmpeg;
     private final JsonMapper json;

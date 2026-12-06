@@ -38,8 +38,10 @@ final class StoryGate {
     record Event(String scene, String what, List<Integer> tiles) {
     }
 
-    /** {@code other}: moments of another work with the same name (a search for Fight Club also finds a 2023 film). */
-    record Cast(List<Person> characters, List<Event> events, List<Integer> spoilers, List<Integer> other) {
+    /** {@code other}: moments of another work with the same name (a search for Fight Club also finds a 2023 film).
+     * {@code missing}: searches for the narrated moments the footage does not have. */
+    record Cast(List<Person> characters, List<Event> events, List<Integer> spoilers, List<Integer> other,
+                List<String> missing) {
     }
 
     /** The words may come this long after the picture appears. */
