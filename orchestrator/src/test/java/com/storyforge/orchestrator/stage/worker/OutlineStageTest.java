@@ -41,6 +41,26 @@ class OutlineStageTest {
     }
 
     @Test
+    void theRevealAndTheExplanationsGetAtLeastAQuarterOfTheVideo() {
+        Outline.Spine spine = new Outline.Spine(null, List.of(new Outline.Plant("the lamp", "a", "reveal")), List.of(), 0);
+        Outline rushed = OutlineStage.normalize(new Outline(1000,
+                List.of(beat("a", 600), beat("b", 300), beat("reveal", 60), beat("details", 40)), spine), 1000, 150);
+        assertThat(rushed.beats()).extracting(Outline.Beat::targetSeconds).containsExactly(500, 250, 150, 100);
+        // An ending that has its time keeps it.
+        Outline fine = OutlineStage.normalize(new Outline(1000,
+                List.of(beat("a", 400), beat("b", 300), beat("reveal", 200), beat("details", 100)), spine), 1000, 150);
+        assertThat(fine.beats()).extracting(Outline.Beat::targetSeconds).containsExactly(400, 300, 200, 100);
+    }
+
+    @Test
+    void aFastStorytellersWordsAreNotCutOff() {
+        String said = "word ".repeat(100).strip();
+        VideoTranscript main = new VideoTranscript("u", "id", "t", "c", 30, "en", "captions", "x",
+                List.of(new VideoTranscript.Line(0, 29, said)), List.of());
+        assertThat(OutlineStage.timeline(main)).isEqualTo("[0:00] " + said);
+    }
+
+    @Test
     void theMainVideoTimelineMarksWhatViewersReplayed() {
         VideoTranscript main = new VideoTranscript("u", "id", "t", "c", 90, "en", "captions", "x",
                 List.of(new VideoTranscript.Line(0, 10, "He cannot sleep."),

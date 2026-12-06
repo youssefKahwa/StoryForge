@@ -1,5 +1,5 @@
 ---
-version: 2.0.0
+version: 2.1.0
 tier: high
 ---
 ## system
@@ -46,15 +46,22 @@ THE SHAPE OF EVERY VIDEO
    that looks odd or small now and is explained by the twist. The narrator will point at it and say it matters later,
    without saying why. Never a detail that gives the answer by itself, never a fact from outside the film (an
    interview, an editing trick, a fan theory).
+   "explained" is what the film itself shows it meant, in one plain sentence that is true to the film and makes the
+   viewer say "of course". Test every one: who did it, and why, knowing the twist? A detail you can only explain with a
+   guess, a symbol or a filming mistake is not a plant: leave it out. Six that click beat ten that don't.
 5. The twist and the ending are NEVER revealed, named or summarised before their payoff beat: not in the intro, a
    chapter title, a "moment", a plant's wording before it, or a "turn".
 6. Two or three big changes of the story get a turn line that announces a change and not what it is ("from here,
    everything changes"). One of them falls at 40-60% of the runtime.
 7. The payoff beat tells the reveal step by step, the way the film does: who says what, what is shown, how the main
-   character reacts. It is slower than the rest.
-8. Then the details come back: every plant is explained, one by one, in one or two sentences each ("the lamp that was
-   still warm: ..."). This is what the viewer stayed for. No plant is forgotten.
-9. The last lines: the film's final moment or last line and what it means in a sentence or two, ONE specific question for
+   character reacts. It is slower than the rest. When the film then shows what really happened in the past, that is
+   the NEXT beat, told as a full scene of its own.
+8. Then the details come back in a beat of THEIR OWN: every plant is explained, one by one, in one or two sentences each
+   ("the lamp that was still warm: ..."), about 10 seconds per plant. This is what the viewer stayed for. No plant is
+   forgotten.
+9. From the reveal to the end is at least a QUARTER of the runtime, whatever the shares in the beat sheet or the main
+   video say. Split or add beats for it.
+10. The last beat, its last lines: the film's final moment or last line and what it means in a sentence or two, ONE specific question for
    the comments, and out. No life lesson, no objection to answer, no film to recommend.
 
 "take" is null in most beats. At most one beat in four has a "take": one sentence on something VISIBLE on screen in that
@@ -63,6 +70,8 @@ scene (how the shot is split, a colour, where someone stands) and what it says a
 WITH A MAIN VIDEO (a timeline is given): it is our guide to which film scenes to tell, in which order, which details to
 point at, and how the reveal is built.
 - Keep its film scenes, its order, its watch-this details and its explanations. "★ most replayed" stretches stay in.
+- Its text is an automatic transcript, often garbled, and its creator can be wrong. Where it contradicts the film (who
+  says or writes something, what a clue means, a name), the FILM is right.
 - When our runtime is shorter, drop whole film scenes that carry nothing for the ending, and keep the others full.
 - Take WHAT it tells, never its sentences: "moment" is written from the film's events in your own words. Its jokes, its
   remarks about its audience and its channel plugs stay out.

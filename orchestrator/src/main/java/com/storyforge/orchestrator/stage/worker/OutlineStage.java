@@ -43,7 +43,10 @@ public class OutlineStage implements StageWorker {
 
     /** The main video in stretches of this many seconds, each with what was said. */
     static final int TIMELINE_CHUNK = 30;
-    private static final int CHUNK_WORDS = 60;
+    /** A fast storyteller says about 100 words in a chunk; a lower limit cut off what the details mean (run 265). */
+    private static final int CHUNK_WORDS = 120;
+    /** The reveal, the truth behind it, every detail explained and the last scene: never less than this share. */
+    static final double ENDING_SHARE = 0.25;
     /** A stretch YouTube's "most replayed" curve rates at least this high is what viewers came back for. */
     static final double REPLAYED = 0.5;
 
@@ -222,10 +225,30 @@ public class OutlineStage implements StageWorker {
 
     static Outline normalize(Outline draft, int targetSeconds, int wordsPerMinute) {
         double total = draft.beats().stream().mapToInt(beat -> Math.max(1, beat.targetSeconds())).sum();
-        List<Outline.Beat> beats = draft.beats().stream().map(beat -> {
-            int seconds = (int) Math.round(Math.max(1, beat.targetSeconds()) / total * targetSeconds);
-            return beat.withBudget(seconds, (int) Math.round(seconds * wordsPerMinute / 60.0 * SPEECH_SHARE));
-        }).toList();
+        int reveal = reveal(draft);
+        double ending = draft.beats().stream().skip(reveal).mapToInt(beat -> Math.max(1, beat.targetSeconds())).sum()
+                / total;
+        boolean rushed = reveal > 0 && ending < ENDING_SHARE;
+        List<Outline.Beat> beats = new java.util.ArrayList<>();
+        for (int i = 0; i < draft.beats().size(); i++) {
+            Outline.Beat beat = draft.beats().get(i);
+            double share = Math.max(1, beat.targetSeconds()) / total;
+            if (rushed) {
+                share *= i >= reveal ? ENDING_SHARE / ending : (1 - ENDING_SHARE) / (1 - ending);
+            }
+            int seconds = (int) Math.round(share * targetSeconds);
+            beats.add(beat.withBudget(seconds, (int) Math.round(seconds * wordsPerMinute / 60.0 * SPEECH_SHARE)));
+        }
         return new Outline(targetSeconds, beats, draft.spine());
+    }
+
+    /** The index of the beat where the planted details start to pay off; 0 when the outline has none. */
+    private static int reveal(Outline draft) {
+        if (draft.spine() == null || draft.spine().plants() == null) {
+            return 0;
+        }
+        List<String> ids = draft.beats().stream().map(Outline.Beat::beat).toList();
+        return draft.spine().plants().stream().mapToInt(plant -> ids.indexOf(plant.payoffIn())).filter(i -> i > 0)
+                .min().orElse(0);
     }
 }
