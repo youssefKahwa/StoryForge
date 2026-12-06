@@ -38,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class DeliveryTtsProvider implements TtsProvider {
 
     /** Part of the cache key: bump it when the delivery engine changes, so old takes are not reused. */
-    static final String ENGINE_VERSION = "delivery-v2";
+    static final String ENGINE_VERSION = "delivery-v3";
     static final String MAGPIE = "magpie:";
     static final String AZURE = "azure:";
     /** When an Azure voice cannot be used (no key yet), the narrator the owner chose before. */

@@ -54,7 +54,7 @@ public class ChannelIdents {
     }
 
     /** Bump when the animations, lines or sounds change, so the cached files are made again. */
-    static final String VERSION = "v5";
+    static final String VERSION = "v6";
     private static final List<String> INTRO_LINES = List.of("Every story has two paths.", "This is BiPath.");
     private static final List<String> OUTRO_LINES = List.of("That's it for today.",
             "Tell me in the comments which path you would have taken.",

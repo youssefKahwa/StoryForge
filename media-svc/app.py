@@ -719,19 +719,11 @@ def fill_gaps(times: list, duration: float) -> None:
 
 
 # --------------------------------------------------------------------------------------------- human delivery (/speak)
-# NVIDIA Magpie (free API, key in NVIDIA_API_KEY): the mood of a sentence picks the voice's emotion variant. The
-# variants are almost different people (Jason.Happy ~232 Hz, Jason ~148 Hz, Jason.Calm ~98 Hz and far slower), so a
-# mood only moves between close variants; Calm is never used.
+# NVIDIA Magpie (free API, key in NVIDIA_API_KEY). One variant speaks the whole video: the emotion variants are almost
+# different people (Jason.Happy ~232 Hz, Jason ~148 Hz, Jason.Calm ~98 Hz), and switching by mood changed the narrator
+# in the middle of run 231. The mood shapes the pace and the pauses only.
 MAGPIE_FUNCTION = "877104f7-e885-42b9-8de8-f6e4c6303969"
-MAGPIE_MOODS = {
-    "Jason": {"hype": "Jason.Happy", "neutral": "Jason", "serious": "Jason", "angry": "Jason.Angry"},
-    "Leo": {"hype": "Leo", "neutral": "Leo", "serious": "Leo.Neutral", "angry": "Leo.Angry"},
-    "Ray": {"hype": "Ray", "neutral": "Ray", "serious": "Ray.Neutral", "angry": "Ray.Angry"},
-    "Aria": {"hype": "Aria", "neutral": "Aria", "serious": "Aria.Neutral", "angry": "Aria.Angry"},
-    "Sofia": {"hype": "Sofia", "neutral": "Sofia", "serious": "Sofia.Neutral", "angry": "Sofia.Angry"},
-    "Mia": {"hype": "Mia", "neutral": "Mia", "serious": "Mia.Neutral", "angry": "Mia.Angry"},
-}
-# Pace per mood: Magpie's variants already differ; Kokoro has one variant, so the pace carries more of the mood.
+# Pace per mood, light enough that it stays one person talking.
 TEMPO = {"magpie": {"hype": 1.03, "neutral": 1.0, "serious": 0.98, "angry": 1.0},
          "kokoro": {"hype": 1.05, "neutral": 1.0, "serious": 0.96, "angry": 1.03}}
 MAGPIE_PER_MINUTE = 35  # under the free tier's rate limit
@@ -889,11 +881,8 @@ def speak(request: SpeakRequest):
     out = inside_data_dir(request.out_path)
     engine = request.engine.lower()
     if engine == "magpie":
-        moods = MAGPIE_MOODS.get(request.voice, {})
-
         def synth(text, mood, attempt):
-            variant = moods.get(mood, moods.get("hype", request.voice)) if moods else request.voice
-            return magpie_say(lexicon_text(text, request.lexicon, engine), variant)
+            return magpie_say(lexicon_text(text, request.lexicon, engine), request.voice)
     elif engine == "azure":
         def synth(text, mood, attempt):
             return azure_say(lexicon_text(text, request.lexicon, engine), request.voice, mood)
