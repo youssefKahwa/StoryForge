@@ -101,14 +101,17 @@ final class StoryGate {
                 + clock(payoffAt) + "; " + list(cast.other()).size() + " moment(s) of another work left out");
     }
 
-    /** The start of the scene where the twist lands, else of the last beat. */
+    /**
+     * The start of the scene where the twist lands; without a known twist, of the last beat. When the narration never
+     * gets to the twist (a short piece of a story), its footage stays hidden to the end.
+     */
     static double payoffAt(List<Scene> scenes, Outline outline, Alignment alignment) {
         if (scenes.isEmpty()) {
             return 0;
         }
         int index = StoryCheck.storyEnd(scenes, StoryCheck.payoffBeat(outline));
         if (index >= scenes.size()) {
-            index = Math.min(StoryCheck.storyEnd(scenes, null), scenes.size() - 1);
+            return alignment.durationSec();
         }
         String id = scenes.get(index).id();
         return alignment.scenes().stream().filter(s -> s.sceneId().equals(id)).mapToDouble(Alignment.SceneSpan::start)

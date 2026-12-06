@@ -135,7 +135,7 @@ class StoryGateTest {
     }
 
     @Test
-    void thePayoffIsWhereTheCluesPayOffElseTheLastBeat() {
+    void thePayoffIsWhereTheCluesPayOffElseTheLastBeatAndNeverWhenItIsNotTold() {
         Outline twist = new Outline(100, List.of(), new Outline.Spine(null,
                 List.of(new Outline.Plant("no name", "part_1", "part_4")), List.of(), 0));
         Outline elsewhere = new Outline(100, List.of(), new Outline.Spine(null,
@@ -143,7 +143,7 @@ class StoryGateTest {
 
         assertThat(StoryGate.payoffAt(SCENES, twist, alignment())).isEqualTo(60);
         assertThat(StoryGate.payoffAt(SCENES, new Outline(100, List.of()), alignment())).isEqualTo(80);
-        assertThat(StoryGate.payoffAt(SCENES, elsewhere, alignment())).isEqualTo(80);
+        assertThat(StoryGate.payoffAt(SCENES, elsewhere, alignment())).isEqualTo(100);
     }
 
     @Test
