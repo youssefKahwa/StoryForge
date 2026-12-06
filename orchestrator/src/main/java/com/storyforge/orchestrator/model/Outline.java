@@ -40,6 +40,14 @@ public record Outline(int totalSeconds, List<Beat> beats, Spine spine) {
     public record Arc(String setup, String incident, String escalation, String twist, String ending) {
     }
 
-    public record Plant(String clue, String plantIn, String payoffIn) {
+    /**
+     * A visible detail the narrator points at and explains after the twist. {@code keywords}: the words that name it when
+     * spoken; {@code explained}: what it meant.
+     */
+    public record Plant(String clue, String plantIn, String payoffIn, List<String> keywords, String explained) {
+
+        public Plant(String clue, String plantIn, String payoffIn) {
+            this(clue, plantIn, payoffIn, List.of(), null);
+        }
     }
 }

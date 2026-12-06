@@ -44,6 +44,7 @@ storyforge:
     target-seconds: 600
     min-target-seconds: 480
     max-target-seconds: 1200
+    preview-seconds: 0
     format: GREAT_STORIES
     language: en
   worker:

@@ -61,26 +61,74 @@ class StoryCheckTest {
     }
 
     @Test
-    void theDetourAfterTheIntroAndEveryFlaggedClueFailTheRound() {
-        StoryCheck.Result result = StoryCheck.check(SfmParser.parse(RUN_231), "part_9");
+    void theDetourAfterTheIntroFailsTheRound() {
+        StoryCheck.Result result = StoryCheck.storyFirst(SfmParser.parse(RUN_231), "part_9");
 
         assertThat(result.hasMajor()).isTrue();
         List<String> majors = result.flags().stream().filter(f -> "major".equals(f.severity())).map(Flag::issue).toList();
         assertThat(majors).anyMatch(i -> i.contains("\"Fair warning\""))
                 .anyMatch(i -> i.contains("\"far-right\"") || i.contains("\"manosphere\""))
-                .anyMatch(i -> i.contains("\"People call Tyler an \""))
-                .anyMatch(i -> i.contains("\"I need you to notice\""))
-                .anyMatch(i -> i.contains("\"Keep that in your mind\""))
-                .anyMatch(i -> i.contains("\"Remember that\""));
+                .anyMatch(i -> i.contains("\"People call Tyler an \""));
+        // Pointing at a detail is wanted: "Keep that in your mind", "Remember that one".
+        assertThat(result.flags()).noneMatch(f -> List.of("03", "04").contains(f.sceneId()));
         // "People just call him the Narrator" is the story, not reception.
         assertThat(majors).noneMatch(i -> i.contains("just call him"));
         // The hook's promise, the payoff and its recap ("Remember that night?") and the ending are not checked.
         assertThat(result.flags()).noneMatch(f -> List.of("01", "05", "06").contains(f.sceneId()));
     }
 
+    private static String scene(String id, String beat, String text) {
+        return "## SCENE " + id + " | beat: " + beat + " | duration_target: 30s\n[VOICE: narrator_main] [TONE: tense]\n"
+                + text + "\n";
+    }
+
+    private static Outline plants(Outline.Plant... plants) {
+        return new Outline(1000, List.of(), new Outline.Spine(null, List.of(plants), List.of(), 0));
+    }
+
+    @Test
+    void aDetailIsPointedAtBeforeTheTwistAndExplainedAfterIt() {
+        Outline.Plant lamp = new Outline.Plant("the warm lamp", "part_1", "part_3", List.of("lamp"), "she never left");
+        Outline.Plant key = new Outline.Plant("the key on his neck", "part_2", "part_3", List.of("key"), null);
+        Outline.Plant unnamed = new Outline.Plant("no keywords", "part_2", "part_3");
+        String before = scene("01", "part_1", "Most people missed this.")
+                + scene("02", "part_1", "The lamps are still warm. Keep that in your head, we'll need it.")
+                + scene("03", "part_2", "He locks the door. Focus with me on that key.");
+        String reveal = scene("04", "part_3", "The lamp? She never left the house.");
+
+        assertThat(StoryCheck.check(SfmParser.parse(before + reveal), plants(lamp, unnamed)).flags()).isEmpty();
+        assertThat(StoryCheck.check(SfmParser.parse(before + reveal), plants(lamp, key)).flags()).singleElement()
+                .satisfies(f -> {
+                    assertThat(f.severity()).isEqualTo("major");
+                    assertThat(f.issue()).contains("the key on his neck").contains("never explained");
+                });
+        Outline.Plant plate = new Outline.Plant("the third plate", "part_2", "part_3", List.of("plate"), null);
+        assertThat(StoryCheck.check(SfmParser.parse(before + scene("04", "part_3", "The plate was hers.")), plants(plate))
+                .flags()).singleElement().satisfies(f -> assertThat(f.issue()).contains("never pointed at"));
+        // A script that stops before the twist has nothing to explain yet.
+        assertThat(StoryCheck.check(SfmParser.parse(before), plants(lamp, key)).flags()).isEmpty();
+    }
+
+    @Test
+    void aStoryWithoutDialogueOrWithALongIntroFailsTheRound() {
+        String described = "The house stands at the end of the road and the snow keeps falling on it. ".repeat(25);
+        String told = "Irene asks him where the girl is. He says nobody comes here in the cold winter. ".repeat(25);
+        Outline outline = plants();
+
+        assertThat(StoryCheck.check(SfmParser.parse(scene("01", "part_1", "Most people missed this.")
+                + scene("02", "part_2", described) + scene("03", "part_3", "So who lit it?")), outline).flags())
+                .anyMatch(f -> "major".equals(f.severity()) && f.issue().startsWith("Too little dialogue (0.0")
+                        && f.issue().contains("scene 02"));
+        assertThat(StoryCheck.check(SfmParser.parse(scene("01", "part_1", "Most people missed this.")
+                + scene("02", "part_2", told) + scene("03", "part_3", "So who lit it?")), outline).flags()).isEmpty();
+        assertThat(StoryCheck.check(SfmParser.parse(scene("01", "part_1", "Most people missed this one. ".repeat(14))
+                + scene("02", "part_2", "He says no.")), outline).flags())
+                .anyMatch(f -> f.issue().startsWith("The intro has 70 words"));
+    }
+
     @Test
     void cluesToldAsPlainStoryPass() {
-        assertThat(StoryCheck.check(SfmParser.parse(TOLD), "part_9").flags()).isEmpty();
+        assertThat(StoryCheck.storyFirst(SfmParser.parse(TOLD), "part_9").flags()).isEmpty();
     }
 
     @Test
@@ -107,7 +155,7 @@ class StoryCheckTest {
                 [VOICE: narrator_main] [TONE: serious]
                 So what would you miss?
                 """;
-        List<Flag> flags = StoryCheck.check(SfmParser.parse(talk), null).flags();
+        List<Flag> flags = StoryCheck.storyFirst(SfmParser.parse(talk), null).flags();
 
         assertThat(flags).extracting(Flag::severity).containsOnly("minor");
         assertThat(flags).anyMatch(f -> f.issue().startsWith("3 \"I think\" in 2 chapters"))

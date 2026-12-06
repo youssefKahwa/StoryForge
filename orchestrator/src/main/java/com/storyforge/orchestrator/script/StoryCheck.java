@@ -6,6 +6,7 @@ import com.storyforge.orchestrator.model.Scene;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -14,20 +15,27 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Is the script a story told in order, with its twist kept? The measurable half of the "story first" and "clues
- * without flags" rules (prompts/script.md). Between the hook and the payoff beat: no flag on a clue ("remember that",
- * "the film slips it past you"), which tells the viewer there is a twist, and no detour about the video or the film's
- * reception. Over the whole script: not too many "I think"s or questions. Major findings fail the critique round, so
- * the rewrite pass fixes the quoted lines.
+ * Is the script the film retold, with its details pointed at and paid off? The measurable half of prompts/script.md:
+ * <ul>
+ *   <li>a short intro, then the story;</li>
+ *   <li>people saying, asking and answering things, not a narrator describing from a distance;</li>
+ *   <li>no detour about the video or the film's reception before the payoff;</li>
+ *   <li>every detail the narrator points at ("keep that in your head") is explained after the twist.</li>
+ * </ul>
+ * Major findings fail the critique round, so the rewrite pass fixes them.
  */
 public final class StoryCheck {
 
-    static final Pattern POINTER = Pattern.compile("\\b(?:remember (?:that|this|it)\\b(?! (?:night|day|man|woman|time|"
-            + "moment|feeling))|keep (?:that|this|it) in (?:mind|your (?:mind|head))|don'?t forget (?:that|this)"
-            + "|the film slips|slips it past you|you'?ll see why|watch (?:for it|closely|for yourself)"
-            + "|(?:this|that|it) (?:matters|will matter) later|i need you to notice|notice something)",
-            Pattern.CASE_INSENSITIVE);
-    static final Pattern DETOUR = Pattern.compile("\\b(?:fair warning|this (?:one|video) is (?:long|dense)|focus with me"
+    /** Someone speaks: "he asks", "she tells him", "they refuse". */
+    static final Pattern TALK = Pattern.compile("\\b(?:says?|asks?|answers?|tells?|repl(?:y|ies)|shouts?|screams?|yells?"
+            + "|whispers?|begs?|refuses?|admits?|orders?|explains?|insists?|warns?|promises?|agrees?|swears?|confess(?:es)?"
+            + "|demands?|den(?:y|ies)|questions)\\b", Pattern.CASE_INSENSITIVE);
+    /** The channel the owner wants to match has 4.6 per 100 words (Shutter Island); run 231 had 1.8. */
+    static final double TALK_PER_100_WORDS = 3;
+    /** A shorter text says nothing about the rhythm. */
+    private static final int TALK_FROM_WORDS = 300;
+    static final int INTRO_WORDS = 65;
+    static final Pattern DETOUR = Pattern.compile("\\b(?:fair warning|this (?:one|video) is (?:long|dense)"
             + "|fans|critics|commentators|people (?:call|see) \\w+ (?:as )?(?:an? |the (?:ultimate|perfect|greatest|worst))"
             + "|manosphere|far-right|alt-right|right-wing"
             + "|left-wing|the internet (?:calls|thinks|loves|hates)|reddit)\\b", Pattern.CASE_INSENSITIVE);
@@ -60,11 +68,72 @@ public final class StoryCheck {
                 .orElse(null);
     }
 
+    /** The detour and talk rules, and for an outline with a spine the intro, dialogue and paid-off details too. */
+    public static Result check(List<Scene> scenes, Outline outline) {
+        String payoffBeat = payoffBeat(outline);
+        List<Flag> flags = new ArrayList<>(storyFirst(scenes, payoffBeat).flags());
+        if (scenes == null || scenes.isEmpty() || outline == null || outline.spine() == null) {
+            return new Result(flags);
+        }
+        int intro = scenes.get(0).words().size();
+        if (intro > INTRO_WORDS) {
+            flags.add(new Flag(scenes.get(0).id(), "major", "The intro has " + intro + " words: say what people missed, the "
+                    + "film's name and \"watch closely\" in 55 words at most, then start the film's first scene.", false));
+        }
+        int end = storyEnd(scenes, payoffBeat);
+        List<Scene> story = scenes.subList(Math.min(1, end), end);
+        int words = story.stream().mapToInt(scene -> scene.words().size()).sum();
+        double talk = words == 0 ? 0 : 100.0 * story.stream().mapToLong(StoryCheck::talk).sum() / words;
+        if (words >= TALK_FROM_WORDS && talk < TALK_PER_100_WORDS) {
+            String quiet = story.stream().filter(scene -> talk(scene) == 0).map(Scene::id)
+                    .collect(Collectors.joining(", "));
+            flags.add(new Flag("all", "major", "Too little dialogue (" + Math.round(talk * 10) / 10.0 + " says / asks / "
+                    + "answers per 100 words, at least " + Math.round(TALK_PER_100_WORDS) + "): retell the exchanges, who "
+                    + "asks what and what the other answers." + (quiet.isEmpty() ? "" : " Nobody speaks in scene " + quiet
+                    + "."), false));
+        }
+        if (end < scenes.size()) {
+            plants(scenes, outline, end, flags);
+        }
+        return new Result(flags);
+    }
+
+    private static void plants(List<Scene> scenes, Outline outline, int end, List<Flag> flags) {
+        for (Outline.Plant plant : outline.spine().plants() == null ? List.<Outline.Plant>of()
+                : outline.spine().plants()) {
+            if (plant.keywords() == null || plant.keywords().stream().allMatch(String::isBlank)) {
+                continue;
+            }
+            if (!named(scenes.subList(0, end), plant)) {
+                flags.add(new Flag("all", "major", "The detail \"" + plant.clue() + "\" is never pointed at before the "
+                        + "twist: show it in its film scene (beat " + plant.plantIn() + ") and say we'll need it, without "
+                        + "saying why.", false));
+            }
+            if (!named(scenes.subList(end, scenes.size()), plant)) {
+                flags.add(new Flag("all", "major", "The detail \"" + plant.clue() + "\" is never explained after the twist. "
+                        + "Name it again and explain it in one or two sentences"
+                        + (plant.explained() == null ? "." : ": " + plant.explained()), false));
+            }
+        }
+    }
+
+    /** Does any of these scenes name the detail? "holster" also finds "holsters". */
+    private static boolean named(List<Scene> scenes, Outline.Plant plant) {
+        String text = scenes.stream().map(StoryCheck::text).collect(Collectors.joining(" ")).toLowerCase(Locale.ROOT);
+        return plant.keywords().stream().filter(word -> !word.isBlank())
+                .anyMatch(word -> Pattern.compile("\\b" + Pattern.quote(word.strip().toLowerCase(Locale.ROOT)))
+                        .matcher(text).find());
+    }
+
+    private static long talk(Scene scene) {
+        return TALK.matcher(text(scene)).results().count();
+    }
+
     /**
      * @param payoffBeat the beat where the twist lands; without one, everything after the hook up to the last beat is
      *                   held to the story-first rule.
      */
-    public static Result check(List<Scene> scenes, String payoffBeat) {
+    static Result storyFirst(List<Scene> scenes, String payoffBeat) {
         List<Flag> flags = new ArrayList<>();
         if (scenes == null || scenes.isEmpty()) {
             return new Result(flags);
@@ -74,12 +143,6 @@ public final class StoryCheck {
         for (int i = 1; i < end; i++) {
             Scene scene = scenes.get(i);
             for (String sentence : SpokenCheck.sentences(text(scene))) {
-                Matcher pointer = POINTER.matcher(sentence);
-                if (pointer.find()) {
-                    flags.add(new Flag(scene.id(), "major", "Flagged clue before the twist (\"" + pointer.group()
-                            + "\"): \"" + shorten(sentence) + "\". It tells the viewer there is a twist. Say the detail as "
-                            + "plain story, with no flag, and recap it only after the twist (\"That's why...\").", false));
-                }
                 Matcher detour = DETOUR.matcher(sentence);
                 if (detour.find()) {
                     flags.add(new Flag(scene.id(), "major", "Off-story detour before the payoff (\"" + detour.group()

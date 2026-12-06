@@ -6,6 +6,7 @@ import com.storyforge.orchestrator.model.Dossier;
 import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Scene;
 import com.storyforge.orchestrator.provider.llm.LlmRouter;
+import com.storyforge.orchestrator.run.RunService;
 import com.storyforge.orchestrator.script.NarrationStyle;
 import com.storyforge.orchestrator.script.SfmParseException;
 import com.storyforge.orchestrator.script.SfmParser;
@@ -18,6 +19,8 @@ import com.storyforge.orchestrator.voice.VoiceCalibration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -31,6 +34,10 @@ public class CritiqueStage implements StageWorker {
     private record Version(String markup, List<Scene> scenes, Critique critique) {
     }
 
+    /** The whole script of a preview run, for the owner to read. */
+    static final String FULL_SCRIPT = "script_full.sfm.md";
+    private static final Pattern SCENE_HEADER = Pattern.compile("^##\\s*SCENE\\s",
+            Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
     private static final double LENGTH_MARGIN = 0.8;
     // Scripts now have few pauses (one per scene at most), so almost all the runtime is speech.
     private static final double SPEECH_SHARE = 0.97;
@@ -40,9 +47,11 @@ public class CritiqueStage implements StageWorker {
     private final StoryForgeProperties properties;
     private final VoiceCalibration calibration;
     private final NarrationStyle style;
+    private final RunService runs;
 
     public CritiqueStage(LlmRouter llm, JsonMapper json, StoryForgeProperties properties,
-                         VoiceCalibration calibration, NarrationStyle style) {
+                         VoiceCalibration calibration, NarrationStyle style, RunService runs) {
+        this.runs = runs;
         this.calibration = calibration;
         this.style = style;
         this.llm = llm;
@@ -70,12 +79,14 @@ public class CritiqueStage implements StageWorker {
 
         String voice = context.run().voice() != null ? context.run().voice() : properties.narration().voice();
         int wordsPerMinute = calibration.wordsPerMinute(voice);
-        int targetSeconds = context.run().targetSeconds();
+        int preview = properties.defaults().preview();
+        // A preview shortens the run after this stage, so when it runs again the outline knows the script's length.
+        int targetSeconds = preview > 0 && outline.totalSeconds() > 0 ? outline.totalSeconds()
+                : context.run().targetSeconds();
         double tolerance = properties.qa().durationTolerance() * LENGTH_MARGIN;
         int targetWords = (int) Math.round(targetSeconds * wordsPerMinute / 60.0 * SPEECH_SHARE);
         Version best = null;
         String story = style.vars(context).get("story");
-        String payoffBeat = StoryCheck.payoffBeat(outline);
         int maxRewrites = properties.llm().maxRewrites();
         for (int round = 0; round <= maxRewrites; round++) {
             Critique critique = llm.json(context, stage(), "critique",
@@ -87,7 +98,7 @@ public class CritiqueStage implements StageWorker {
                     tolerance, wordsPerMinute);
             SpokenCheck.Result spoken = SpokenCheck.check(scenes);
             critique = critique.withSpoken(spoken.flags(), spoken.hasMajor());
-            StoryCheck.Result told = StoryCheck.check(scenes, payoffBeat);
+            StoryCheck.Result told = StoryCheck.check(scenes, outline);
             critique = critique.withSpoken(told.flags(), told.hasMajor());
             log.info("Run {} critique round {}: spoken check {} ({} flags), story check {} flag(s)", context.run().id(),
                     round, spoken.stats(), spoken.flags().size(), told.flags().size());
@@ -120,8 +131,43 @@ public class CritiqueStage implements StageWorker {
         }
         best = endingCleaned(context, best, targetSeconds, tolerance, wordsPerMinute);
         context.files().write(Stage.CRITIQUE, "critique.json", best.critique());
-        context.files().writeText(Stage.CRITIQUE, "script.sfm.md", best.markup());
-        context.files().write(Stage.CRITIQUE, "scenes.json", best.scenes());
+        String kept = best.markup();
+        List<Scene> scenes = best.scenes();
+        if (preview > 0) {
+            int count = previewScenes(scenes, preview, wordsPerMinute);
+            context.files().writeText(Stage.CRITIQUE, FULL_SCRIPT, kept);
+            kept = firstScenes(kept, count);
+            scenes = SfmParser.parse(kept);
+            int seconds = (int) Math.round(estimatedSeconds(scenes, wordsPerMinute));
+            log.info("Run {}: preview of {} of {} scenes, about {} s; the whole script is in {}", context.run().id(),
+                    count, best.scenes().size(), seconds, FULL_SCRIPT);
+            runs.updateTargetSeconds(context.run().id(), seconds);
+        }
+        context.files().writeText(Stage.CRITIQUE, "script.sfm.md", kept);
+        context.files().write(Stage.CRITIQUE, "scenes.json", scenes);
+    }
+
+    /** How many whole scenes from the start come closest to this length; at least one. */
+    static int previewScenes(List<Scene> scenes, int seconds, int wordsPerMinute) {
+        int best = 1;
+        for (int count = 2; count <= scenes.size(); count++) {
+            if (Math.abs(estimatedSeconds(scenes.subList(0, count), wordsPerMinute) - seconds)
+                    < Math.abs(estimatedSeconds(scenes.subList(0, best), wordsPerMinute) - seconds)) {
+                best = count;
+            }
+        }
+        return best;
+    }
+
+    /** The markup up to the scene after the first {@code count}. */
+    static String firstScenes(String markup, int count) {
+        Matcher header = SCENE_HEADER.matcher(markup);
+        for (int i = 0; header.find(); i++) {
+            if (i == count) {
+                return markup.substring(0, header.start()).stripTrailing() + "\n";
+            }
+        }
+        return markup;
     }
 
     /** One ask at the end, whatever the rewrites did (see SpokenCheck.cleanEnding). */

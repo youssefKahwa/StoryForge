@@ -122,7 +122,10 @@ public class QaService {
         checks.add(check("captions.sync", "technical", WARNING, captionsOk,
                 edl.captions().size() + " caption(s)"));
 
-        checks.addAll(durationChecks(info.durationSec(), run.targetSeconds(), qa.durationTolerance()));
+        ChannelIdents.Timeline idents = files.exists(Stage.ASSEMBLE, ChannelIdents.TIMELINE)
+                ? files.read(Stage.ASSEMBLE, ChannelIdents.TIMELINE, ChannelIdents.Timeline.class) : null;
+        checks.addAll(durationChecks(info.durationSec(), idents == null ? 0 : idents.introSeconds()
+                + idents.outroSeconds(), run.targetSeconds(), qa.durationTolerance()));
 
         Set<String> renderedScenes = edl.shots().stream().map(EdlShot::sceneId).collect(Collectors.toSet());
         List<String> missingScenes = scenes.stream().map(Scene::id).filter(id -> !renderedScenes.contains(id))
@@ -288,13 +291,16 @@ public class QaService {
 
     /**
      * The owner's rule for long videos: at least 8 minutes, so YouTube allows mid-roll ads. Missing the target length
-     * is only a warning then (the narrator's speed varies). A short test video keeps the tolerance as its gate.
+     * is only a warning then (the narrator's speed varies). A short test video keeps the tolerance as its gate, measured
+     * on the story alone: the channel's intro and end card are always 21 s, which is 12% of a 3-minute target.
      */
-    static List<Check> durationChecks(double seconds, int targetSeconds, double tolerance) {
-        double deviation = Math.abs(seconds - targetSeconds) / targetSeconds;
-        String detail = fmt(seconds) + "s vs target " + targetSeconds + "s (" + fmt(deviation * 100) + "% off, max "
-                + fmt(tolerance * 100) + "%)";
+    static List<Check> durationChecks(double seconds, double identSeconds, int targetSeconds, double tolerance) {
         double minimum = Preferences.MIN_LONG_MINUTES * 60;
+        double measured = targetSeconds < minimum ? seconds - identSeconds : seconds;
+        double deviation = Math.abs(measured - targetSeconds) / targetSeconds;
+        String detail = fmt(measured) + "s" + (measured < seconds ? " of story (" + fmt(seconds)
+                + "s with the intro and end card)" : "") + " vs target " + targetSeconds + "s ("
+                + fmt(deviation * 100) + "% off, max " + fmt(tolerance * 100) + "%)";
         if (targetSeconds < minimum) {
             return List.of(check("content.duration", "content", CRITICAL, deviation <= tolerance, detail));
         }

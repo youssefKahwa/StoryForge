@@ -288,7 +288,7 @@ public final class SpokenCheck {
                 flags.add(new Flag("all", "minor", "Few sentences start like talk (" + Math.round(connectorShare * 100)
                         + "%): about one in three can start with So, And, But, Now, Because, Which means.", false));
             }
-            if (youPer100 < 1.0) {
+            if (youPer100 < 0.3) {
                 flags.add(new Flag("all", "minor", "The viewer is rarely spoken to (\"you\" " + Math.round(youPer100
                         * 10) / 10.0 + " times per 100 words): talk to one person.", false));
             }
