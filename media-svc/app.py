@@ -772,6 +772,47 @@ def magpie_say(text: str, voice: str) -> np.ndarray:
             time.sleep(3 * (attempt + 1))
 
 
+_tokenizer = None
+VOWELS = "aeiouæɐɑɒɔəɚɛɜɝɪʊʌᵻ"
+
+
+def magpie_ipa(espeak: str) -> str:
+    """espeak's sound of a word in Magpie's alphabet: the stress stands before the syllable, not before the vowel."""
+    s = re.sub(r"[^\wˈˌː]", "", espeak)
+    for a, b in (("ɜː", "ɝ"), ("ː", ""), ("ɾ", "t"), ("ᵻ", "ɪ"), ("ʔ", "t")):
+        s = s.replace(a, b)
+    out = ""
+    for ch in s:
+        if ch in "ˈˌ":
+            onset = re.search(r"(?:dʒ|tʃ|[^ˈˌ" + VOWELS + r"])?$", out).start()
+            if not any(v in out for v in VOWELS):
+                onset = 0
+            out = out[:onset] + ch + out[onset:]
+        else:
+            out += ch
+    return out
+
+
+def exact_sounds(text: str, words) -> dict:
+    """Lexicon entries with the exact sound of these words as this sentence uses them ("one object", "I object")."""
+    global _tokenizer
+    if not words:
+        return {}
+    if _tokenizer is None:
+        from kokoro_onnx.tokenizer import Tokenizer
+        _tokenizer = Tokenizer()
+    entries = {}
+    for sentence in re.split(r"(?<=[.?!])\s+", text):
+        tokens = sentence.split()
+        sounds = _tokenizer.phonemize(sentence, "en-us").split()
+        for i, token in enumerate(tokens):
+            word = re.sub(r"[^\w']", "", token).lower()
+            if word in words and word not in entries:
+                sound = sounds[i] if len(sounds) == len(tokens) else _tokenizer.phonemize(word, "en-us")
+                entries[word] = {"ipa": magpie_ipa(sound)}
+    return entries
+
+
 def lexicon_text(text: str, lexicon: dict, engine: str) -> str:
     """Words the voice gets wrong: IPA through <phoneme> (Magpie honours it) or a plain say-as respelling."""
     if not lexicon:
@@ -881,15 +922,15 @@ def speak(request: SpeakRequest):
     out = inside_data_dir(request.out_path)
     engine = request.engine.lower()
     if engine == "magpie":
-        def synth(text, mood, attempt):
-            return magpie_say(lexicon_text(text, request.lexicon, engine), request.voice)
+        def synth(text, mood, attempt, exact=()):
+            return magpie_say(lexicon_text(text, exact_sounds(text, exact) | request.lexicon, engine), request.voice)
     elif engine == "azure":
-        def synth(text, mood, attempt):
+        def synth(text, mood, attempt, exact=()):
             return azure_say(lexicon_text(text, request.lexicon, engine), request.voice, mood)
     else:
         style = voice_style(request.voice)
 
-        def synth(text, mood, attempt):
+        def synth(text, mood, attempt, exact=()):
             # Kokoro is deterministic: a retry is a slightly slower read
             samples, rate = kokoro().create(lexicon_text(text, request.lexicon, engine), voice=style,
                                             speed=request.speed * (1 - 0.04 * attempt), lang=request.lang)

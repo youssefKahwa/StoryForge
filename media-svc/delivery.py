@@ -121,12 +121,36 @@ def voiced_per_word(audio, sr, words):
     return float((20 * np.log10(rms / (rms.max() + 1e-9)) > -38).sum()) * 0.01 / words
 
 
+def spelled_words(text, raw, blocks):
+    """Script words the voice read out letter by letter. Magpie does it to words with two pronunciations ("the
+    p-e-r-f-e-c-t sofa", run 231). Whisper writes them as P-E-R-F-E-C-T, B.J.E.C.T. or in capitals, and without the
+    punctuation some of those look like the right word. raw: what was heard, as written, in the order blocks count."""
+    words = words_of(text)
+
+    def odd(token):
+        core = token.strip(" .,;:!?'\"-")
+        return bool(re.fullmatch(r"(?:[A-Za-z]{1,4}[-.])?[A-Z](?:[-.][A-Z]+)+", core)
+                    or re.fullmatch(r"[A-Z]{3,}", core) or re.fullmatch(r"[B-HJ-Z]", core))
+
+    found, a, b = [], 0, 0
+    for block in list(blocks) + [None]:
+        a2, b2 = (block.a, block.b) if block else (len(words), len(raw))
+        if any(odd(token) for token in raw[b:b2]):
+            found += words[a:a2]
+        if block:
+            found += [words[block.a + k] for k in range(block.size) if odd(raw[block.b + k])]
+            a, b = block.a + block.size, block.b + block.size
+    plain = [re.sub(r"[^\w']", "", w) for w in found]
+    return [w for w in plain if len(w) > 2 and not w.isupper()]  # DVD or FBI is meant to be spelled
+
+
 def judge(audio, text, transcribe, sr):
     """How faithful and lively a take is. transcribe(audio16k) -> [(word, start, end)]."""
     t16 = np.arange(0, len(audio) * 16000 / sr) * sr / 16000
     a16 = np.interp(t16, np.arange(len(audio)), audio).astype(np.float32)
     a16 = a16 / (np.abs(a16).max() + 1e-9)
-    heard = [(norm(w), s, e) for w, s, e in transcribe(a16) if norm(w)]
+    said = [(w, s, e) for w, s, e in transcribe(a16) if norm(w)]
+    heard = [(norm(w), s, e) for w, s, e in said]
     expected = [norm(w) for w in words_of(text)]
     sm = difflib.SequenceMatcher(a=expected, b=[h[0] for h in heard], autojunk=False)
     blocks = [b for b in sm.get_matching_blocks() if b.size]
@@ -147,7 +171,11 @@ def judge(audio, text, transcribe, sr):
     if len(expected) >= 4 and voiced_per_word(a16, 16000, len(expected)) > MAX_VOICED_PER_WORD:
         score += 25
         clean = False
-    return {"audio": audio, "score": score, "clean": clean, "missing": missing - subs, "extra": extra - subs,
+    spelled = spelled_words(text, [w for w, _, _ in said], blocks)
+    if spelled:
+        score += 10 * len(spelled)
+        clean = False
+    return {"audio": audio, "spelled": spelled, "score": score, "clean": clean, "missing": missing - subs, "extra": extra - subs,
             "subs": subs, "tail": tail, "spread": round(spread, 1), "times": times}
 
 
@@ -422,7 +450,8 @@ def assemble(units, sr, rng, pace, breath):
 
 def speak(items, mood, synth, transcribe, *, sr, tempo, takes=3, pace=1.0, breath=None, seed="", log=None,
           flow=False):
-    """Voice a scene. synth(text, mood, attempt) -> float32 audio at sr; tempo: {mood: factor}.
+    """Voice a scene. synth(text, mood, attempt, exact) -> float32 audio at sr; tempo: {mood: factor}; exact: words
+    the voice spelled out in an earlier take, to be given by their exact sound.
     Returns (audio, report). The finished scene is checked by ear once more: if a word went missing in the cutting,
     the scene is cut again in safe mode (same takes, more generous cuts).
     flow=True keeps each whole thought as the voice said it (see FLOW_CHUNK_WORDS); False re-cuts every sentence."""
@@ -431,16 +460,25 @@ def speak(items, mood, synth, transcribe, *, sr, tempo, takes=3, pace=1.0, breat
         return np.zeros(int(0.2 * sr), np.float32), {"chunks": 0, "takes": 0, "issues": []}
     chunks = chunks_of(units, FLOW_CHUNK_WORDS if flow else MAX_CHUNK_WORDS)
     report = {"chunks": len(chunks), "takes": 0, "issues": []}
+    exact = set()
     for c in chunks:
         candidates = []
-        for attempt in range(max(1, takes)):
-            audio = synth(c["text"], c["mood"], attempt)
+        attempt, limit = 0, max(1, takes)
+        while attempt < limit:
+            audio = synth(c["text"], c["mood"], attempt, frozenset(exact))
+            attempt += 1
             report["takes"] += 1
             j = judge(audio, c["text"], transcribe, sr)
             candidates.append(j)
+            new = {w.lower() for w in j["spelled"]} - exact
+            if new:
+                exact |= new
+                limit = min(max(limit, attempt + 1), takes + 2)  # at least one take with the exact sound
             if j["clean"] and (j["spread"] >= FLAT_SEMITONES or j["spread"] == 0):
                 break
         c["best"] = best = min(candidates, key=lambda j: j["score"])
+        if best["spelled"]:
+            report["issues"].append(f"spelled out: {', '.join(best['spelled'])}")
         inner_extra = best["extra"] - best["tail"]
         if best["missing"] or inner_extra > 0:
             report["issues"].append(f"\"{c['text'][:60]}\": missing {best['missing']}, extra {inner_extra}")
