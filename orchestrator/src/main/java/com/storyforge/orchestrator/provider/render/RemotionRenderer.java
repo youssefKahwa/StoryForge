@@ -439,8 +439,7 @@ public class RemotionRenderer implements RenderProvider {
                 long quiet = System.currentTimeMillis() - progressedAt;
                 int crashed = tail.split("Session closed|Target closed", -1).length - 1;
                 if (quiet > stallMs || crashed > CRASH_LINES || System.currentTimeMillis() > deadline) {
-                    process.descendants().forEach(ProcessHandle::destroyForcibly);
-                    process.destroyForcibly();
+                    com.storyforge.orchestrator.media.Processes.kill(process);
                     throw new MediaException(crashed > CRASH_LINES ? "Remotion browser tabs crashed (low memory?)"
                             : quiet > stallMs ? "Remotion render stalled" : "Remotion render timed out");
                 }
@@ -488,8 +487,7 @@ public class RemotionRenderer implements RenderProvider {
             while (!com.storyforge.orchestrator.media.Processes.waitFor(process, 15, TimeUnit.SECONDS)) {
                 long quiet = System.currentTimeMillis() - Files.getLastModifiedTime(logFile).toMillis();
                 if (quiet > STALL_MS || System.currentTimeMillis() > deadline) {
-                    process.descendants().forEach(ProcessHandle::destroyForcibly);
-                    process.destroyForcibly();
+                    com.storyforge.orchestrator.media.Processes.kill(process);
                     throw new MediaException(quiet > STALL_MS
                             ? "Remotion render stalled (no progress for " + STALL_MS / 60000 + " min)"
                             : "Remotion render timed out after " + config.timeoutSeconds() + "s");
@@ -526,7 +524,7 @@ public class RemotionRenderer implements RenderProvider {
             builder.environment().put("RENDER_CONCURRENCY", String.valueOf(concurrency()));
             Process process = builder.start();
             if (!com.storyforge.orchestrator.media.Processes.waitFor(process, config.timeoutSeconds(), TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+                com.storyforge.orchestrator.media.Processes.kill(process);
                 throw new MediaException("Short render timed out");
             }
             if (process.exitValue() != 0 || !Files.isRegularFile(outputMp4)) {
@@ -554,7 +552,7 @@ public class RemotionRenderer implements RenderProvider {
                     props.toString(), outputPng.toAbsolutePath().toString())
                     .directory(installDir.toFile()).redirectErrorStream(true).redirectOutput(logFile.toFile()).start();
             if (!com.storyforge.orchestrator.media.Processes.waitFor(process, STILL_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+                com.storyforge.orchestrator.media.Processes.kill(process);
                 throw new MediaException("Thumbnail render timed out");
             }
             if (process.exitValue() != 0 || !Files.isRegularFile(outputPng)) {
@@ -593,7 +591,7 @@ public class RemotionRenderer implements RenderProvider {
             if (!com.storyforge.orchestrator.media.Processes.waitFor(process,
                     Math.max(SCENE_CHECK_TIMEOUT_SECONDS, 300 + SCENE_CHECK_SECONDS_PER_SCENE * checks.size()),
                     TimeUnit.SECONDS)) {
-                process.destroyForcibly();
+                com.storyforge.orchestrator.media.Processes.kill(process);
                 throw new MediaException("Scene check timed out");
             }
             Path results = outDir.resolve("results.json");

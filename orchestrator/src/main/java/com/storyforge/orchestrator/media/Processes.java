@@ -1,12 +1,19 @@
 package com.storyforge.orchestrator.media;
 
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
 
 /**
  * Waiting for an outside program (FFmpeg, Remotion/Chrome, Claude Code, Real-ESRGAN) so that cancelling a run stops
  * it: when the waiting thread is interrupted, the program and everything it started are killed.
  */
 public final class Processes {
+
+    private static final long KILL_WAIT_SECONDS = 15;
 
     private Processes() {
     }
@@ -20,9 +27,20 @@ public final class Processes {
         }
     }
 
-    /** The program and all its children (a browser's tabs, a compositor). */
+    /**
+     * The program and all its children (a browser's tabs, a compositor), and waits until they are gone: on Windows a
+     * process that is still closing keeps its log file locked, which made a render's retry fail at once (run 231).
+     */
     public static void kill(Process process) {
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
-        process.destroyForcibly();
+        List<ProcessHandle> tree = Stream.concat(process.descendants(), Stream.of(process.toHandle())).toList();
+        tree.forEach(ProcessHandle::destroyForcibly);
+        try {
+            CompletableFuture.allOf(tree.stream().map(ProcessHandle::onExit).toArray(CompletableFuture[]::new))
+                    .get(KILL_WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException e) {
+            // Killed anyway; whoever needs its files will see the real error.
+        }
     }
 }
