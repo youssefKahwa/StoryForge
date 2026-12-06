@@ -401,4 +401,60 @@ class FootagePlannerTest {
         planner.choose(new Need("s0", 0, 1.5), picks(1)).ifPresent(planner::commit);
         assertThat(planner.continuation(new Need("s1", 1.5, 4))).isEmpty();
     }
+
+    /** The bar (tiles of {@code bar}) is told from 0 to 50 s, the clinic (tiles of {@code clinic}) from 50 s. */
+    private static FootagePlanner scenes(List<Segment> segments, List<Integer> bar, List<Integer> clinic) {
+        StoryGate.Cast cast = new StoryGate.Cast(List.of(), List.of(
+                new StoryGate.FilmScene("the bar", bar, List.of(new StoryGate.Told("01", ""))),
+                new StoryGate.FilmScene("the clinic", clinic, List.of(new StoryGate.Told("02", "")))),
+                List.of(), List.of(), List.of());
+        Alignment alignment = new Alignment("test", 100, List.of(), List.of(new Alignment.SceneSpan("01", 0, 50),
+                new Alignment.SceneSpan("02", 50, 100)));
+        return new FootagePlanner(segments, 2, List.of(), StoryGate.of(cast, segments, alignment, 0));
+    }
+
+    @Test
+    void aMomentOfAnotherFilmSceneNeverFillsAShot() {
+        // Cuts of 2.5 s of one set-up: any of them could fill the shot, but only tile 1 is the bar.
+        List<Segment> cuts = List.of(segment(1, A, 0, 2.5, 1, 100, 40, false), segment(2, A, 2.5, 5, 2, 100, 40, false),
+                segment(3, B, 0, 2.5, 3, 100, 40, false));
+        Need shot = new Need("s1", 10, 14);
+
+        assertThat(new FootagePlanner(cuts, 2).choose(shot, picks(1)).orElseThrow().moments()).hasSizeGreaterThan(1);
+        // As a pick, an extra, another pick, the same set-up or the next cut.
+        assertThat(scenes(cuts, List.of(1), List.of(2, 3)).choose(shot, picks(2))).isEmpty();
+        assertThat(scenes(cuts, List.of(1), List.of(2, 3))
+                .choose(shot, List.of(new Pick(1, List.of(2)), new Pick(3, List.of())))).isEmpty();
+        FootagePlanner planner = scenes(cuts, List.of(1), List.of(2, 3));
+        assertThat(place(planner, new Need("s0", 10, 11.5), picks(1)).moments()).containsExactly(1);
+        assertThat(planner.continuation(new Need("s1", 11.5, 13))).isEmpty();
+        assertThat(planner.choose(new Need("s2", 60, 61.5), picks(1))).isEmpty();
+        assertThat(planner.choose(new Need("s2", 60, 61.5), picks(2))).isPresent();
+    }
+
+    @Test
+    void insideAFilmSceneThePictureNeverJumpsBack() {
+        List<Segment> bar = List.of(segment(1, A, 0, 5, 1, 1, 40, false), segment(2, A, 20, 25, 2, 2, 40, false),
+                segment(3, B, 0, 5, 3, 3, 40, false));
+        FootagePlanner planner = scenes(bar, List.of(1, 2, 3), List.of());
+
+        place(planner, new Need("s1", 10, 13), picks(2));
+        assertThat(planner.choose(new Need("s2", 13, 16), picks(1))).isEmpty();
+        // Another video of the scene has its own clock, and a later shot is free again.
+        assertThat(planner.choose(new Need("s2", 13, 16), picks(1, 3)).orElseThrow().moments()).startsWith(3);
+        assertThat(planner.choose(new Need("s3", 30, 33), picks(1))).isPresent();
+    }
+
+    @Test
+    void aWithdrawnClipFreesItsMomentForOtherShotsOnly() {
+        FootagePlanner planner = new FootagePlanner(library(), 1);
+        Choice choice = place(planner, shot("s1", 0), picks(3));
+
+        planner.withdraw(choice);
+
+        assertThat(planner.placed()).isEmpty();
+        assertThat(planner.used(3)).isFalse();
+        assertThat(planner.choose(shot("s1", 0), picks(3))).isEmpty();
+        assertThat(planner.choose(shot("s2", 10), picks(3))).isPresent();
+    }
 }

@@ -22,7 +22,7 @@ import java.util.Set;
  * </ol>
  * A moment is never used more than {@code maxUses} times, and a second use is at least {@link #MIN_REUSE_GAP} seconds
  * from every other use. Everything that goes on screen counts: extra moments and follow-on moments too. No step ever
- * shows a moment the {@link StoryGate} still holds back.
+ * shows a moment the {@link StoryGate} holds back, and inside one film scene the picture never jumps back.
  */
 final class FootagePlanner {
 
@@ -88,9 +88,8 @@ final class FootagePlanner {
     /** How far into a moment earlier uses went, so a second use can show a later part of it. */
     private final Map<Integer, Double> consumed = new HashMap<>();
     private final Set<Integer> blocked = new HashSet<>();
-    private final Set<Integer> blockedForShot = new HashSet<>();
+    private final Map<String, Set<Integer>> blockedForShot = new HashMap<>();
     private final List<Choice> placed = new ArrayList<>();
-    private String currentShot;
 
     /** {@code segments}: the usable footage, in source order. */
     FootagePlanner(List<Segment> segments, int maxUses) {
@@ -122,7 +121,6 @@ final class FootagePlanner {
 
     /** The best chain for this shot from the editor's ranked picks, or empty if nothing passes. */
     Optional<Choice> choose(Need need, List<Pick> picks) {
-        enter(need);
         for (int step = UNUSED_CLEAN_VARIED; step <= SECOND_ANY; step++) {
             for (Pick pick : picks) {
                 List<Segment> chain = chain(need, pick, picks, step);
@@ -139,18 +137,11 @@ final class FootagePlanner {
 
     /** For a shot with no pick: the previous shot's scene simply goes on, with moments not used yet. */
     Optional<Choice> continuation(Need need) {
-        enter(need);
-        Choice before = null;
-        for (Choice choice : placed) {
-            if (Math.abs(choice.need().end() - need.start()) <= NEXT_TO) {
-                before = choice;
-            }
-        }
-        if (before == null) {
+        Segment last = before(need);
+        if (last == null) {
             return Optional.empty();
         }
         List<Segment> chain = new ArrayList<>();
-        Segment last = before.parts().get(before.parts().size() - 1).segment();
         extend(chain, last, need, UNUSED_ANY);
         return chain.isEmpty() ? Optional.empty() : choice(need, chain, CONTINUATION);
     }
@@ -173,8 +164,42 @@ final class FootagePlanner {
             if (choice.parts().size() == 1 || part.segment().dark()) {
                 blocked.add(part.segment().moment());
             }
-            blockedForShot.add(part.segment().moment());
+            blockFor(choice, part);
         }
+    }
+
+    /** The clip does not show what is said: it leaves the shot and is not offered for it again. */
+    void withdraw(Choice choice) {
+        placed.remove(choice);
+        for (Part part : choice.parts()) {
+            int moment = part.segment().moment();
+            uses.getOrDefault(moment, new ArrayList<>()).remove((Object) choice.need().start());
+            if (uses.containsKey(moment) && uses.get(moment).isEmpty()) {
+                uses.remove(moment);
+            }
+            blockFor(choice, part);
+        }
+    }
+
+    private void blockFor(Choice choice, Part part) {
+        blockedForShot.computeIfAbsent(choice.need().id(), id -> new HashSet<>()).add(part.segment().moment());
+    }
+
+    /** The last moment on screen right before this shot, or null. */
+    private Segment before(Need need) {
+        Segment last = null;
+        for (Choice choice : placed) {
+            if (Math.abs(choice.need().end() - need.start()) <= NEXT_TO) {
+                last = choice.parts().get(choice.parts().size() - 1).segment();
+            }
+        }
+        return last;
+    }
+
+    /** The first moment on screen right after this shot, or null. */
+    private Segment after(Need need) {
+        return placed.stream().filter(c -> Math.abs(need.end() - c.need().start()) <= NEXT_TO).findFirst()
+                .map(c -> c.parts().get(0).segment()).orElse(null);
     }
 
     boolean used(int moment) {
@@ -187,13 +212,6 @@ final class FootagePlanner {
 
     List<Choice> placed() {
         return placed;
-    }
-
-    private void enter(Need need) {
-        if (!need.id().equals(currentShot)) {
-            currentShot = need.id();
-            blockedForShot.clear();
-        }
     }
 
     /**
@@ -230,7 +248,8 @@ final class FootagePlanner {
 
     private void add(List<Segment> chain, Segment segment, Need need, int step) {
         if (segment != null && chain.size() < MAX_MOMENTS && room(chain, need) < need.target()
-                && chain.stream().noneMatch(s -> s.moment() == segment.moment()) && passes(segment, need, step)) {
+                && chain.stream().noneMatch(s -> s.moment() == segment.moment())
+                && chain.stream().noneMatch(s -> gate.backwards(s, segment)) && passes(segment, need, step)) {
             chain.add(segment);
         }
     }
@@ -241,7 +260,7 @@ final class FootagePlanner {
         while (next != null && chain.size() < MAX_MOMENTS && room(chain, need) < need.target()
                 && passes(next, need, step)) {
             Segment moment = next;
-            if (chain.stream().anyMatch(s -> s.moment() == moment.moment())) {
+            if (chain.stream().anyMatch(s -> s.moment() == moment.moment() || gate.backwards(s, moment))) {
                 break;
             }
             chain.add(next);
@@ -308,7 +327,13 @@ final class FootagePlanner {
 
     private boolean passes(Segment segment, Need need, int step) {
         int moment = segment.moment();
-        if (blocked.contains(moment) || blockedForShot.contains(moment) || !gate.allows(segment, need)) {
+        if (blocked.contains(moment) || blockedForShot.getOrDefault(need.id(), Set.of()).contains(moment)
+                || !gate.allows(segment, need)) {
+            return false;
+        }
+        Segment before = before(need);
+        Segment after = after(need);
+        if (before != null && gate.backwards(before, segment) || after != null && gate.backwards(segment, after)) {
             return false;
         }
         List<Double> times = uses.getOrDefault(moment, List.of());

@@ -42,6 +42,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.slf4j.Logger;
@@ -60,13 +61,15 @@ import tools.jackson.databind.json.JsonMapper;
  *       the copies of each moment, so the same footage is never counted twice.</li>
  *   <li>Catalogue: one copy of every moment is shown to Claude on numbered contact sheets and described once
  *       ({@code clip_describe}); the catalogue is cached per work, so the next video on it costs nothing.</li>
- *   <li>Story order: one text call ({@code clip_cast}) says who and what each moment shows; {@link StoryGate} holds a
- *       moment back until the narration gets there.</li>
+ *   <li>Story: one text call ({@code clip_cast}) places each moment in a scene of the film and says where the narration
+ *       tells that scene; {@link StoryGate} only lets a moment on screen there.</li>
  *   <li>Matching: one text call ({@code clip_match}) gives each narration shot up to four ranked moments.</li>
  *   <li>Assignment: {@link FootagePlanner} takes the best pick that respects the limit on repeats. A shot left empty
  *       goes on with the previous scene, then gets one more matching pass; only what is still empty moves on to real
  *       media and AI pictures.</li>
  *   <li>Cutting: each clip plays its moments for the whole shot, muted, full screen, credited, with a light grade.</li>
+ *   <li>Check: Claude looks at the cut clips next to their sentences ({@code clip_check}); a misfit gets its next pick
+ *       once, then leaves the shot to another kind of picture.</li>
  * </ol>
  * Never done: mirroring, pitch or speed tricks to dodge Content ID. The protection is the commentary itself.
  */
@@ -106,6 +109,25 @@ public class FilmClipFinder {
     record CatalogEntry(String key, String scene, boolean text) {
     }
 
+    public record Misfit(String shot, String why) {
+    }
+
+    public record Misfits(List<Misfit> misfits) {
+    }
+
+    public record Mark(Integer video, String why) {
+    }
+
+    public record Marks(List<Mark> marked) {
+    }
+
+    /** Without the story order every clip could land anywhere, so the step fails instead of going on. */
+    static final class StoryOrderException extends RuntimeException {
+        StoryOrderException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
     private static final Logger log = LoggerFactory.getLogger(FilmClipFinder.class);
     private static final Pattern BLACK = Pattern.compile("black_duration:([0-9.]+)");
     private static final Pattern VIDEO_FILE = Pattern.compile("(?i).+\\.(mp4|mkv|webm|mov|avi)");
@@ -114,6 +136,8 @@ public class FilmClipFinder {
     private static final int MAX_QUERIES = 8;
     private static final int VIDEOS_PER_QUERY = 2;
     private static final int MAX_STORY_QUERIES = 10;
+    /** Every new video words its searches a little differently; after this many, a work has what YouTube has. */
+    static final int MAX_STORY_QUERIES_PER_WORK = 40;
     /** How much one video may add to the library for the moments it narrates. */
     private static final double STORY_SECONDS = 35 * 60;
     private static final double LIBRARY_SECONDS = 45 * 60;
@@ -127,6 +151,8 @@ public class FilmClipFinder {
     /** The library holds less than this share of the main video's footage: search wider once. */
     private static final double CREATOR_COVERAGE_TOP_UP = 0.5;
     private static final int SHEETS_PER_CALL = 6;
+    /** Few clips at a time, so each one is really looked at: up to ten tiles each. */
+    private static final int SHOTS_PER_CHECK = 12;
     private static final int TILE_W = 480;
     private static final int TILE_H = 270;
     private static final int COLS = 3;
@@ -188,7 +214,7 @@ public class FilmClipFinder {
                 return Map.of();
             }
             Path dir = library.resolve(slug(work.work()));
-            List<MediaSvcClient.Trailer> sources = sources(work, dir, false);
+            List<MediaSvcClient.Trailer> sources = sources(context, work, dir, false);
             List<Segment> segments = index.segments(sources, dir);
             if (segments.isEmpty()) {
                 return Map.of();
@@ -200,7 +226,7 @@ public class FilmClipFinder {
             boolean fewMoments = differentFootage(segments, moments) < shots.durationSec() * TOP_UP_BELOW;
             boolean fewOfTheCreators = timeline != null && timeline.coverage() < CREATOR_COVERAGE_TOP_UP;
             if (fewMoments || fewOfTheCreators) {
-                List<MediaSvcClient.Trailer> wider = sources(work, dir, true);
+                List<MediaSvcClient.Trailer> wider = sources(context, work, dir, true);
                 if (wider.size() > sources.size()) {
                     segments = index.segments(wider, dir);
                     moments = catalog(context, work, segments, dir);
@@ -211,7 +237,7 @@ public class FilmClipFinder {
             }
             Story story = story(context, work, usable(segments, moments), moments, alignment, scenes);
             if (fetchMissing(context, work, dir, story.missing())) {
-                segments = index.segments(sources(work, dir, false), dir);
+                segments = index.segments(sources(context, work, dir, false), dir);
                 moments = catalog(context, work, segments, dir);
                 if (main.isPresent()) {
                     timeline = creatorTimeline(context, work, main.get(), segments, dir);
@@ -249,12 +275,16 @@ public class FilmClipFinder {
             if (empty > shots.durationSec() * EXTRA_PASS_ABOVE) {
                 extraPass(context, work, gaps, usable, described, alignment, placing, creatorLines, gate);
             }
-            context.files().write(Stage.ASSETS, "footage_shots.json", shown(planner, candidates, described, alignment));
-            log.info("Run {}: footage on {} shot(s), {} s of {} s ({} matched, {} continued, {} from a second pass); "
-                    + "{} shot(s) left for other pictures", context.run().id(), placing.clips.size(),
-                    fmt(placing.total), fmt(shots.durationSec()), matched, continued,
-                    placing.clips.size() - matched - continued, gaps.size());
+            int misfits = check(context, work, candidates, ranked, alignment, gate, placing);
+            context.files().write(Stage.ASSETS, "footage_shots.json",
+                    shown(planner, candidates, described, alignment, gate));
+            log.info("Run {}: footage on {} shot(s), {} s of {} s ({} matched and {} continued at first, {} taken out by "
+                    + "the check); {} shot(s) left for other pictures", context.run().id(), placing.clips.size(),
+                    fmt(placing.total), fmt(shots.durationSec()), matched, continued, misfits,
+                    candidates.size() - placing.clips.size());
             return placing.clips;
+        } catch (StoryOrderException e) {
+            throw e;
         } catch (IOException | RuntimeException e) {
             log.warn("Run {}: film footage skipped: {}", context.run().id(), e.getMessage());
             return Map.of();
@@ -344,42 +374,151 @@ public class FilmClipFinder {
         return (searches == null ? List.<String>of() : searches).stream().filter(q -> q != null && !q.isBlank())
                 .map(String::strip)
                 .map(q -> q.toLowerCase(Locale.ROOT).contains(work.toLowerCase(Locale.ROOT)) ? q : work + " " + q)
-                .filter(q -> !done.contains(q)).distinct().limit(MAX_STORY_QUERIES).toList();
+                .filter(q -> !done.contains(q)).distinct()
+                .limit(Math.max(0, Math.min(MAX_STORY_QUERIES, MAX_STORY_QUERIES_PER_WORK - done.size()))).toList();
     }
 
-    /** Who and what each moment shows, as the time it may first be on screen; no limits when the call fails. */
+    /** The film scene of each moment and where the narration tells it; tried twice, then the step fails. */
     private Story story(StageContext context, Work work, List<Segment> usable, Map<Integer, CatalogEntry> moments,
                         Alignment alignment, List<Scene> scenes) {
         try {
-            Outline outline = context.files().read(Stage.OUTLINE, "outline.json", Outline.class);
-            StoryGate.Cast cast = llm.json(context, Stage.ASSETS, "clip_cast", Map.of(
-                    "work", label(work),
-                    "catalog", usable.stream().filter(Segment::best)
-                            .map(s -> s.tile() + " | " + moments.get(s.moment()).scene())
-                            .collect(Collectors.joining("\n")),
-                    "narration", scenes.stream().filter(s -> s.narration() != null)
-                            .map(s -> s.id() + " | " + s.narration().replaceAll("\\s+", " ").strip())
-                            .collect(Collectors.joining("\n"))), StoryGate.Cast.class);
-            StoryGate gate = StoryGate.of(cast, usable, alignment, StoryGate.payoffAt(scenes, outline, alignment));
-            log.info("Run {}: story order for the footage: {}", context.run().id(), gate);
-            return new Story(gate, cast.missing());
+            return storyOnce(context, work, usable, moments, alignment, scenes);
         } catch (RuntimeException e) {
-            log.warn("Run {}: story order unknown, footage may run ahead of the narration: {}", context.run().id(),
-                    e.getMessage());
-            return new Story(StoryGate.open(), List.of());
+            log.warn("Run {}: story order of the footage failed, trying again: {}", context.run().id(), e.getMessage());
+        }
+        try {
+            return storyOnce(context, work, usable, moments, alignment, scenes);
+        } catch (RuntimeException e) {
+            throw new StoryOrderException("The footage could not be put in story order (clip_cast): " + e.getMessage(), e);
         }
     }
 
+    private Story storyOnce(StageContext context, Work work, List<Segment> usable, Map<Integer, CatalogEntry> moments,
+                            Alignment alignment, List<Scene> scenes) {
+        Outline outline = context.files().read(Stage.OUTLINE, "outline.json", Outline.class);
+        StoryGate.Cast cast = llm.json(context, Stage.ASSETS, "clip_cast", Map.of(
+                "work", label(work),
+                "catalog", usable.stream().filter(Segment::best)
+                        .map(s -> s.tile() + " | " + moments.get(s.moment()).scene())
+                        .collect(Collectors.joining("\n")),
+                "narration", scenes.stream().filter(s -> s.narration() != null)
+                        .map(s -> s.id() + " | " + s.narration().replaceAll("\\s+", " ").strip())
+                        .collect(Collectors.joining("\n"))), StoryGate.Cast.class);
+        StoryGate gate = StoryGate.of(cast, usable, alignment, StoryGate.payoffAt(scenes, outline, alignment));
+        if (gate.filmScenes().isEmpty()) {
+            throw new IllegalStateException("no film scenes in the answer");
+        }
+        log.info("Run {}: story order for the footage: {}", context.run().id(), gate);
+        return new Story(gate, cast.missing());
+    }
+
+    /**
+     * Claude looks at every clip next to its sentence. A misfit gets its next pick; a replacement that does not fit
+     * either leaves the shot without footage. Returns how many shots lost their clip.
+     */
+    private int check(StageContext context, Work work, List<Shot> shots, Map<String, List<Pick>> ranked,
+                      Alignment alignment, StoryGate gate, Placing placing) {
+        int lost = 0;
+        try {
+            List<Shot> replaced = new ArrayList<>();
+            for (Shot shot : misfits(context, work, shots.stream().filter(s -> placing.clips.containsKey(s.id()))
+                    .toList(), alignment, gate, placing.planner)) {
+                placing.withdraw(shot);
+                if (placing.place(shot, () -> placing.planner.choose(need(shot),
+                        ranked.getOrDefault(shot.id(), List.of())))) {
+                    replaced.add(shot);
+                } else {
+                    lost++;
+                }
+            }
+            for (Shot shot : misfits(context, work, replaced, alignment, gate, placing.planner)) {
+                placing.withdraw(shot);
+                lost++;
+            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("Run {}: not every clip was looked at: {}", context.run().id(), e.getMessage());
+        }
+        return lost;
+    }
+
+    private List<Shot> misfits(StageContext context, Work work, List<Shot> shots, Alignment alignment, StoryGate gate,
+                               FootagePlanner planner) throws IOException {
+        Path dir = claudeWork.resolve("clips").resolve("check_" + context.run().id());
+        Files.createDirectories(dir);
+        List<Shot> out = new ArrayList<>();
+        for (int from = 0; from < shots.size(); from += SHOTS_PER_CHECK) {
+            List<Shot> batch = shots.subList(from, Math.min(shots.size(), from + SHOTS_PER_CHECK));
+            List<Tile> tiles = new ArrayList<>();
+            for (Shot shot : batch) {
+                Path clip = context.files().path(Stage.ASSETS, shot.id() + ".clip.mp4");
+                List<Double> shares = planner.placed().stream().filter(c -> c.need().id().equals(shot.id())).findFirst()
+                        .map(c -> looks(c.parts().stream().map(Part::seconds).toList())).orElse(List.of());
+                for (int i = 0; i < shares.size(); i++) {
+                    String part = String.valueOf((char) ('a' + i));
+                    Path frame = dir.resolve(shot.id() + part + ".jpg");
+                    frame(clip, Math.min(shot.duration() * 0.98, (shot.duration() + FootagePlanner.HANDLE) * shares.get(i)),
+                            "", frame);
+                    tiles.add(new Tile(number(shot) + part, frame));
+                }
+            }
+            // A new name every time: the answer is cached by the prompt, which only holds the file names.
+            List<Path> sheets = draw(tiles, dir, "check_" + System.currentTimeMillis() + "_");
+            Misfits answer = llm.json(context, Stage.ASSETS, "clip_check", Map.of(
+                    "work", label(work),
+                    "lead", gate.lead().isBlank() ? "the main character" : gate.lead(),
+                    "sheets", sheets.stream().map(Path::toString).collect(Collectors.joining("\n")),
+                    "shots", batch.stream().map(s -> number(s) + " | " + String.join(" + ", told(gate, s)) + " | "
+                            + (gate.notYet(need(s)).isEmpty() ? "-" : String.join(", ", gate.notYet(need(s)))) + " | "
+                            + RevisionService.spoken(alignment, s)).collect(Collectors.joining("\n"))), Misfits.class);
+            for (Misfit misfit : answer.misfits() == null ? List.<Misfit>of() : answer.misfits()) {
+                String id = misfit.shot() == null ? "" : misfit.shot().replaceAll("\\D", "");
+                batch.stream().filter(s -> number(s).equals(id) && !out.contains(s)).findFirst().ifPresent(s -> {
+                    log.info("Run {} {}: the clip does not fit: {}", context.run().id(), s.id(), misfit.why());
+                    out.add(s);
+                });
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Where to look at a clip, as shares of its length: early and late in every cut, because a person can walk into the
+     * background halfway (run 233 showed Marla behind the narrator before she enters the story).
+     */
+    static List<Double> looks(List<Double> cuts) {
+        double total = cuts.stream().mapToDouble(Double::doubleValue).sum();
+        List<Double> out = new ArrayList<>();
+        double at = 0;
+        for (double cut : cuts) {
+            out.add((at + cut * 0.2) / total);
+            out.add((at + cut * 0.8) / total);
+            at += cut;
+        }
+        return out;
+    }
+
+    /** "012" of "shot_012". */
+    private static String number(Shot shot) {
+        return shot.id().replaceAll("\\D", "");
+    }
+
+    /** The film scenes the narration is in during a shot. */
+    private static List<String> told(StoryGate gate, Shot shot) {
+        return IntStream.range(0, gate.filmScenes().size()).filter(i -> gate.tells(i, need(shot)))
+                .mapToObj(gate.filmScenes()::get).toList();
+    }
+
     /** What the viewer hears and sees on one shot, to review the matching. */
-    record Shown(String shot, double start, String said, List<String> shows) {
+    record Shown(String shot, double start, String said, List<String> told, List<String> shows) {
     }
 
     private static List<Shown> shown(FootagePlanner planner, List<Shot> shots, Map<Integer, CatalogEntry> moments,
-                                     Alignment alignment) {
+                                     Alignment alignment, StoryGate gate) {
         Map<String, Shot> byId = shots.stream().collect(Collectors.toMap(Shot::id, s -> s));
         return planner.placed().stream().sorted(Comparator.comparingDouble(c -> c.need().start()))
                 .map(c -> new Shown(c.need().id(), c.need().start(),
                         RevisionService.spoken(alignment, byId.get(c.need().id())),
+                        told(gate, byId.get(c.need().id())),
                         c.moments().stream().map(m -> moments.get(m).scene()).toList())).toList();
     }
 
@@ -406,12 +545,21 @@ public class FilmClipFinder {
                                           Map<Integer, CatalogEntry> moments, Alignment alignment,
                                           String creatorLines, StoryGate gate) {
         List<String> catalog = new ArrayList<>();
-        for (Segment s : usable) {
-            Optional<Shot> first = shots.stream().filter(shot -> gate.allows(s, need(shot))).findFirst();
-            if (s.best() && first.isPresent()) {
-                catalog.add(s.tile() + " | " + fmt1(s.length()) + " s | " + tags(s) + " | "
-                        + (gate.limited(s.moment()) ? "[not before " + first.get().id() + "] " : "")
-                        + moments.get(s.moment()).scene());
+        for (int i = 0; i < gate.filmScenes().size(); i++) {
+            Integer scene = i;
+            List<Shot> telling = shots.stream().filter(shot -> gate.tells(scene, need(shot))).toList();
+            List<String> lines = new ArrayList<>();
+            for (Segment s : usable) {
+                if (s.best() && scene.equals(gate.filmScene(s.moment()))) {
+                    telling.stream().filter(shot -> gate.allows(s, need(shot))).findFirst()
+                            .ifPresent(shot -> lines.add(s.tile() + " | " + fmt1(s.length()) + " s | " + tags(s) + " | "
+                                    + (shot == telling.get(0) ? "" : "[not before " + shot.id() + "] ")
+                                    + moments.get(s.moment()).scene()));
+                }
+            }
+            if (!lines.isEmpty()) {
+                catalog.add("## " + gate.filmScenes().get(scene) + " (for " + ranges(shots, telling) + ")");
+                catalog.addAll(lines);
             }
         }
         if (catalog.isEmpty()) {
@@ -432,6 +580,21 @@ public class FilmClipFinder {
             }
         }
         return ranked;
+    }
+
+    /** "shot_010 to shot_014, shot_090": the runs of neighbouring shots. */
+    static String ranges(List<Shot> all, List<Shot> some) {
+        List<String> out = new ArrayList<>();
+        int i = 0;
+        while (i < some.size()) {
+            int j = i;
+            while (j + 1 < some.size() && all.indexOf(some.get(j + 1)) == all.indexOf(some.get(j)) + 1) {
+                j++;
+            }
+            out.add(i == j ? some.get(i).id() : some.get(i).id() + " to " + some.get(j).id());
+            i = j + 1;
+        }
+        return String.join(", ", out);
     }
 
     private static String tags(Segment segment) {
@@ -488,6 +651,22 @@ public class FilmClipFinder {
                 return true;
             }
             return false;
+        }
+
+        /** Takes the clip off a shot. */
+        void withdraw(Shot shot) {
+            Clip clip = clips.remove(shot.id());
+            if (clip == null) {
+                return;
+            }
+            total -= shot.duration();
+            planner.placed().stream().filter(c -> c.need().id().equals(shot.id())).findFirst()
+                    .ifPresent(planner::withdraw);
+            try {
+                Files.deleteIfExists(clip.file());
+            } catch (IOException e) {
+                log.debug("Could not delete {}", clip.file());
+            }
         }
     }
 
@@ -576,7 +755,8 @@ public class FilmClipFinder {
      * The footage library of a work: reused when it is big enough, topped up from YouTube otherwise. {@code wider}
      * searches again even so, for a video that needs more different footage than the library holds.
      */
-    private List<MediaSvcClient.Trailer> sources(Work work, Path dir, boolean wider) throws IOException {
+    private List<MediaSvcClient.Trailer> sources(StageContext context, Work work, Path dir, boolean wider)
+            throws IOException {
         Files.createDirectories(dir);
         Path index = dir.resolve("sources.json");
         List<MediaSvcClient.Trailer> known = known(index);
@@ -589,7 +769,56 @@ public class FilmClipFinder {
         all.addAll(known);
         log.info("Footage library for {}: {} video(s), {} min", work.work(), all.size(),
                 Math.round(all.stream().mapToDouble(MediaSvcClient.Trailer::durationSec).sum() / 60));
-        return all;
+        return unmarked(context, work, dir, all);
+    }
+
+    /**
+     * Without the uploads that carry a recorder's, an editor's or a channel's mark (run 233 showed "www.BANDICAM.com"
+     * over two shots). Every video is looked at once, as it would be on screen; the answer is kept in marks.json.
+     */
+    private List<MediaSvcClient.Trailer> unmarked(StageContext context, Work work, Path dir,
+                                                  List<MediaSvcClient.Trailer> videos) throws IOException {
+        Path file = dir.resolve("marks.json");
+        Map<String, String> marks = Files.isRegularFile(file)
+                ? new LinkedHashMap<>(json.readValue(file.toFile(), new TypeReference<Map<String, String>>() { }))
+                : new LinkedHashMap<>();
+        List<MediaSvcClient.Trailer> unseen = videos.stream().filter(v -> !marks.containsKey(v.videoId())
+                && !v.videoId().startsWith(FootageIndex.FILM_PREFIX)).toList();
+        int perCall = SHEETS_PER_CALL * COLS * ROWS / 2;
+        Path sheetDir = claudeWork.resolve("clips").resolve(slug(work.work()));
+        Files.createDirectories(sheetDir);
+        for (int from = 0; from < unseen.size(); from += perCall) {
+            List<MediaSvcClient.Trailer> batch = unseen.subList(from, Math.min(unseen.size(), from + perCall));
+            try {
+                List<Tile> tiles = new ArrayList<>();
+                for (int i = 0; i < batch.size(); i++) {
+                    MediaSvcClient.Trailer video = batch.get(i);
+                    double seconds = video.durationSec() > 0 ? video.durationSec() : ffmpeg.probe(video.file()).durationSec();
+                    for (String part : List.of("a", "b")) {
+                        Path frame = sheetDir.resolve("mark_" + slug(video.videoId()) + part + ".jpg");
+                        frame(video.file(), seconds * ("a".equals(part) ? 0.35 : 0.6),
+                                index.bars(video, dir) + watermark(video), frame);
+                        tiles.add(new Tile((i + 1) + part, frame));
+                    }
+                }
+                List<Path> sheets = draw(tiles, sheetDir, "marks_" + System.currentTimeMillis() + "_");
+                Marks answer = llm.json(context, Stage.ASSETS, "clip_sources", Map.of("work", label(work), "sheets",
+                        sheets.stream().map(Path::toString).collect(Collectors.joining("\n"))), Marks.class);
+                batch.forEach(video -> marks.put(video.videoId(), ""));
+                for (Mark mark : answer.marked() == null ? List.<Mark>of() : answer.marked()) {
+                    if (mark.video() != null && mark.video() >= 1 && mark.video() <= batch.size()) {
+                        MediaSvcClient.Trailer video = batch.get(mark.video() - 1);
+                        marks.put(video.videoId(), mark.why() == null || mark.why().isBlank() ? "marked" : mark.why());
+                        log.info("Footage of {}: \"{}\" is left out: {}", work.work(), video.title(), mark.why());
+                    }
+                }
+                json.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), marks);
+            } catch (RuntimeException e) {
+                log.warn("Run {}: {} video(s) not checked for marks: {}", context.run().id(), batch.size(),
+                        e.getMessage());
+            }
+        }
+        return videos.stream().filter(v -> marks.getOrDefault(v.videoId(), "").isBlank()).toList();
     }
 
     private List<MediaSvcClient.Trailer> known(Path index) throws IOException {
@@ -729,33 +958,47 @@ public class FilmClipFinder {
     /** Numbered contact sheets (3x3 big tiles) of each moment's middle frame, for the model to look at. */
     private List<Path> sheets(List<Segment> segments, Path dir, Path library) throws IOException {
         Files.createDirectories(dir);
+        List<Tile> tiles = new ArrayList<>();
+        for (Segment segment : segments) {
+            Path frame = dir.resolve("tile_" + segment.tile() + ".jpg");
+            frame(segment.source().file(), (segment.start() + segment.end()) / 2, index.bars(segment.source(), library),
+                    frame);
+            tiles.add(new Tile(String.valueOf(segment.tile()), frame));
+        }
+        return draw(tiles, dir, "sheet_");
+    }
+
+    private record Tile(String label, Path frame) {
+    }
+
+    private void frame(Path video, double at, String crop, Path out) {
+        ffmpeg.ffmpeg(List.of("-y", "-loglevel", "error", "-ss", fmt(at), "-i", video.toString(), "-frames:v", "1",
+                "-vf", crop + "scale=" + TILE_W + ":" + TILE_H + ":force_original_aspect_ratio=increase,crop=" + TILE_W
+                        + ":" + TILE_H, out.toString()));
+    }
+
+    private static List<Path> draw(List<Tile> tiles, Path dir, String prefix) throws IOException {
         List<Path> sheets = new ArrayList<>();
         int perSheet = COLS * ROWS;
-        for (int first = 0; first < segments.size(); first += perSheet) {
+        for (int first = 0; first < tiles.size(); first += perSheet) {
             BufferedImage sheet = new BufferedImage(COLS * TILE_W, ROWS * TILE_H, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = sheet.createGraphics();
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            for (int i = first; i < Math.min(segments.size(), first + perSheet); i++) {
-                Segment segment = segments.get(i);
-                Path frame = dir.resolve("tile_" + segment.tile() + ".jpg");
-                ffmpeg.ffmpeg(List.of("-y", "-loglevel", "error", "-ss", fmt((segment.start() + segment.end()) / 2),
-                        "-i", segment.source().file().toString(), "-frames:v", "1", "-vf",
-                        index.bars(segment.source(), library) + "scale=" + TILE_W + ":" + TILE_H
-                                + ":force_original_aspect_ratio=increase,crop=" + TILE_W + ":" + TILE_H,
-                        frame.toString()));
+            for (int i = first; i < Math.min(tiles.size(), first + perSheet); i++) {
+                Tile tile = tiles.get(i);
                 int x = ((i - first) % COLS) * TILE_W;
                 int y = ((i - first) / COLS) * TILE_H;
-                g.drawImage(ImageIO.read(frame.toFile()), x, y, null);
+                g.drawImage(ImageIO.read(tile.frame().toFile()), x, y, null);
                 g.setColor(new Color(0, 0, 0, 190));
-                g.fillRect(x, y, 70, 40);
+                g.fillRect(x, y, 80, 40);
                 g.setColor(Color.WHITE);
                 g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 28));
-                g.drawString(String.valueOf(segment.tile()), x + 8, y + 30);
+                g.drawString(tile.label(), x + 8, y + 30);
                 g.setStroke(new BasicStroke(2));
                 g.drawRect(x, y, TILE_W - 1, TILE_H - 1);
             }
             g.dispose();
-            Path out = dir.resolve("sheet_" + segments.get(first).tile() + ".png");
+            Path out = dir.resolve(prefix + tiles.get(first).label() + ".png");
             ImageIO.write(sheet, "png", out.toFile());
             sheets.add(out);
         }

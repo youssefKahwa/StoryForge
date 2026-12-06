@@ -6,9 +6,11 @@ import com.storyforge.orchestrator.model.Alignment;
 import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Scene;
 import com.storyforge.orchestrator.provider.clips.FootageIndex.Segment;
+import com.storyforge.orchestrator.provider.clips.FootagePlanner.Need;
 import com.storyforge.orchestrator.provider.clips.StoryGate.Cast;
-import com.storyforge.orchestrator.provider.clips.StoryGate.Event;
+import com.storyforge.orchestrator.provider.clips.StoryGate.FilmScene;
 import com.storyforge.orchestrator.provider.clips.StoryGate.Person;
+import com.storyforge.orchestrator.provider.clips.StoryGate.Told;
 import com.storyforge.orchestrator.provider.media.MediaSvcClient;
 import com.storyforge.orchestrator.script.SfmParser;
 import java.nio.file.Path;
@@ -64,8 +66,8 @@ class StoryGateTest {
         return segments;
     }
 
-    private static StoryGate gate(List<Person> people, List<Event> events, List<Integer> spoilers) {
-        return StoryGate.of(new Cast(people, events, spoilers, List.of(3), null), segments(), alignment(), PAYOFF);
+    private static StoryGate gate(List<Person> people, List<FilmScene> film, List<Integer> spoilers) {
+        return StoryGate.of(new Cast(people, film, spoilers, List.of(3), null), segments(), alignment(), PAYOFF);
     }
 
     private static Person person(String name, List<String> aliases, String intro, Integer... tiles) {
@@ -83,10 +85,10 @@ class StoryGateTest {
         assertThat(gate.allows(102, 0)).isFalse();
         assertThat(gate.allows(102, 45.5)).isFalse();
         assertThat(gate.allows(102, 46)).isTrue();
+        assertThat(gate.notYet(new Need("s", 40, 43))).containsExactly("Tyler Durden");
+        assertThat(gate.notYet(new Need("s", 47, 50))).isEmpty();
         // The lead alone is free, also when the lead is listed on the moment he shares.
         assertThat(gate.allows(101, 0)).isTrue();
-        assertThat(gate.limited(101)).isFalse();
-        assertThat(gate.limited(102)).isTrue();
     }
 
     @Test
@@ -119,19 +121,62 @@ class StoryGateTest {
     }
 
     @Test
-    void eventsWaitForTheirSceneAndSpoilersForThePayoff() {
-        StoryGate gate = gate(List.of(LEAD), List.of(new Event("03", "the plane", List.of(6, 7)),
-                new Event("99", "unknown scene", List.of(8))), List.of(7, 9, 999));
+    void spoilersWaitForThePayoff() {
+        StoryGate gate = gate(List.of(LEAD), List.of(), List.of(9, 999));
 
-        assertThat(gate.allows(106, 20)).isFalse();
-        assertThat(gate.allows(106, 40)).isTrue();
-        // In two lists: the later limit holds.
-        assertThat(gate.allows(107, 40)).isFalse();
-        assertThat(gate.allows(107, PAYOFF)).isTrue();
         assertThat(gate.allows(109, 40)).isFalse();
+        assertThat(gate.allows(109, PAYOFF)).isTrue();
         assertThat(gate.allows(108, 0)).isTrue();
         // Footage of another film with the same name is never shown.
         assertThat(gate.allows(103, 99)).isFalse();
+    }
+
+    private static boolean shown(StoryGate gate, int tile, double start, double end) {
+        return gate.allows(segments().get(tile - 1), new Need("s", start, end));
+    }
+
+    @Test
+    void aMomentIsOnlyShownWhileItsFilmSceneIsTold() {
+        // Scene 02: "A woman in dark glasses walks in, smoking." from 20 s, "Her name is Marla Singer." from 28 s.
+        StoryGate gate = gate(List.of(LEAD), List.of(
+                new FilmScene("the sleepless nights", List.of(1), List.of(new Told("01", "He hasn't slept in six"))),
+                new FilmScene("the support group", List.of(4), List.of(new Told("02", "A woman in dark glasses"))),
+                new FilmScene("the phone call", List.of(5), List.of(new Told("02", "her name is Marla"))),
+                new FilmScene("the plane", List.of(6, 7), List.of(new Told("03", "words that are not there"),
+                        new Told("05", "So who would you be"))),
+                new FilmScene("never told", List.of(8), List.of(new Told("99", "unknown"))),
+                new FilmScene("told nowhere", List.of(9, 1), null)), List.of());
+
+        assertThat(shown(gate, 1, 0, 3)).isTrue();
+        assertThat(shown(gate, 1, 24, 27)).isFalse();
+        assertThat(shown(gate, 4, 20, 23)).isTrue();
+        // Two film scenes in one narration scene: each has its own words.
+        assertThat(shown(gate, 4, 29, 32)).isFalse();
+        assertThat(shown(gate, 5, 22, 25)).isFalse();
+        assertThat(shown(gate, 5, 28, 31)).isTrue();
+        // A shot over the change belongs to the film scene that fills at least half of it.
+        assertThat(shown(gate, 4, 25, 29)).isTrue();
+        assertThat(shown(gate, 5, 25, 29)).isFalse();
+        // Unknown words: from the start of the narration scene, until the next film scene starts.
+        assertThat(shown(gate, 6, 40, 43)).isTrue();
+        assertThat(shown(gate, 6, 70, 73)).isTrue();
+        assertThat(shown(gate, 6, 95, 99)).isTrue();
+        // Never told, or placed in no film scene: never shown.
+        assertThat(shown(gate, 8, 50, 53)).isFalse();
+        assertThat(shown(gate, 9, 90, 93)).isFalse();
+        assertThat(shown(gate, 2, 0, 3)).isFalse();
+    }
+
+    @Test
+    void theRecapMayGoBackToAnEarlierFilmScene() {
+        StoryGate gate = gate(List.of(LEAD), List.of(
+                new FilmScene("the sleepless nights", List.of(1), List.of(new Told("01", ""), new Told("04", ""))),
+                new FilmScene("the plane", List.of(6), List.of(new Told("02", "")))), List.of());
+
+        assertThat(shown(gate, 1, 5, 8)).isTrue();
+        assertThat(shown(gate, 1, 30, 33)).isFalse();
+        assertThat(shown(gate, 1, 62, 65)).isTrue();
+        assertThat(shown(gate, 6, 62, 65)).isFalse();
     }
 
     @Test
@@ -147,7 +192,7 @@ class StoryGateTest {
     }
 
     @Test
-    void anEmptyAnswerOrAFailedCallLimitsNothing() {
+    void withoutFilmScenesNothingIsTiedToOne() {
         assertThat(gate(null, null, null).allows(101, 0)).isTrue();
         assertThat(StoryGate.open().allows(102, 0)).isTrue();
     }

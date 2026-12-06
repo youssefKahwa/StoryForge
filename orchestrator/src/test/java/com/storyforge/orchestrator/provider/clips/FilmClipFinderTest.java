@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class FilmClipFinderTest {
@@ -17,5 +19,16 @@ class FilmClipFinderTest {
         assertThat(FilmClipFinder.storyQueries("Fight Club", searches, Set.of("Fight Club Ikea scene")))
                 .containsExactly("Fight Club Marla tourist scene", "fight club Bob hug scene");
         assertThat(FilmClipFinder.storyQueries("Fight Club", null, Set.of())).isEmpty();
+        // A work that was searched often enough is not searched again.
+        Set<String> many = IntStream.range(0, FilmClipFinder.MAX_STORY_QUERIES_PER_WORK - 1).mapToObj(i -> "q" + i)
+                .collect(Collectors.toSet());
+        assertThat(FilmClipFinder.storyQueries("Fight Club", searches, many)).hasSize(1);
+    }
+
+    @Test
+    void everyCutOfAClipIsLookedAtEarlyAndLate() {
+        assertThat(FilmClipFinder.looks(List.of(2.0))).containsExactly(0.2, 0.8);
+        assertThat(FilmClipFinder.looks(List.of(1.0, 1.0))).containsExactly(0.1, 0.4, 0.6, 0.9);
+        assertThat(FilmClipFinder.looks(List.of())).isEmpty();
     }
 }
