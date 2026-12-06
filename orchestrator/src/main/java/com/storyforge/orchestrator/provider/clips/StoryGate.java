@@ -38,7 +38,8 @@ final class StoryGate {
     record Event(String scene, String what, List<Integer> tiles) {
     }
 
-    record Cast(List<Person> characters, List<Event> events, List<Integer> spoilers) {
+    /** {@code other}: moments of another work with the same name (a search for Fight Club also finds a 2023 film). */
+    record Cast(List<Person> characters, List<Event> events, List<Integer> spoilers, List<Integer> other) {
     }
 
     /** The words may come this long after the picture appears. */
@@ -94,9 +95,10 @@ final class StoryGate {
             }
         }
         close(opens, momentOf, cast.spoilers(), payoffAt);
+        close(opens, momentOf, cast.other(), Double.MAX_VALUE);
         return new StoryGate(opens, String.join(", ", said) + "; " + list(cast.events()).size()
                 + " event(s) wait for their scene; " + list(cast.spoilers()).size() + " spoiler moment(s) from "
-                + clock(payoffAt));
+                + clock(payoffAt) + "; " + list(cast.other()).size() + " moment(s) of another work left out");
     }
 
     /** The start of the scene where the twist lands, else of the last beat. */

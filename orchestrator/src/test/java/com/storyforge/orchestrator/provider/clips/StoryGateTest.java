@@ -65,7 +65,7 @@ class StoryGateTest {
     }
 
     private static StoryGate gate(List<Person> people, List<Event> events, List<Integer> spoilers) {
-        return StoryGate.of(new Cast(people, events, spoilers), segments(), alignment(), PAYOFF);
+        return StoryGate.of(new Cast(people, events, spoilers, List.of(3)), segments(), alignment(), PAYOFF);
     }
 
     private static Person person(String name, List<String> aliases, String intro, Integer... tiles) {
@@ -130,6 +130,8 @@ class StoryGateTest {
         assertThat(gate.allows(107, PAYOFF)).isTrue();
         assertThat(gate.allows(109, 40)).isFalse();
         assertThat(gate.allows(108, 0)).isTrue();
+        // Footage of another film with the same name is never shown.
+        assertThat(gate.allows(103, 99)).isFalse();
     }
 
     @Test

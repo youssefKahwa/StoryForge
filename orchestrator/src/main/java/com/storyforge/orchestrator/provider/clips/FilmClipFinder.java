@@ -62,7 +62,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       ({@code clip_describe}); the catalogue is cached per work, so the next video on it costs nothing.</li>
  *   <li>Story order: one text call ({@code clip_cast}) says who and what each moment shows; {@link StoryGate} holds a
  *       moment back until the narration gets there.</li>
- *   <li>Matching: one text call ({@code clip_match}) gives each narration shot up to three ranked moments.</li>
+ *   <li>Matching: one text call ({@code clip_match}) gives each narration shot up to four ranked moments.</li>
  *   <li>Assignment: {@link FootagePlanner} takes the best pick that respects the limit on repeats. A shot left empty
  *       goes on with the previous scene, then gets one more matching pass; only what is still empty moves on to real
  *       media and AI pictures.</li>
@@ -76,7 +76,7 @@ public class FilmClipFinder {
     public record Work(String work, Integer year, List<String> queries) {
     }
 
-    /** picks: up to three ranked moments. An answer in the older form (tile, more) still reads. */
+    /** picks: up to four ranked moments. An answer in the older form (tile, more) still reads. */
     public record Match(String shot, Integer tile, List<Integer> more, List<Pick> picks) {
         List<Pick> ranked() {
             if (picks != null && !picks.isEmpty()) {
@@ -346,7 +346,7 @@ public class FilmClipFinder {
         }
     }
 
-    /** One text call: up to three ranked moments for every shot. */
+    /** One text call: up to four ranked moments for every shot. */
     private Map<String, List<Pick>> match(StageContext context, Work work, List<Shot> shots, List<Segment> usable,
                                           Map<Integer, CatalogEntry> moments, Alignment alignment,
                                           String creatorLines, StoryGate gate) {

@@ -1,5 +1,5 @@
 ---
-version: 0.1.0
+version: 0.2.0
 tier: high
 ---
 ## system
@@ -34,7 +34,9 @@ The narration in order, one line per scene: scene id | what the narrator says
    - An event the narration never tells: use the scene where the story passes that point.
 3. "spoilers": the catalogue numbers that show the twist, the ending, a late death, or anything that only makes sense
    once the twist is known.
+4. "other": the numbers that are clearly NOT from this work (another film with the same name, a fan video, a presenter).
+   Only when the description makes it certain; usually [].
 A number may appear in several lists. Use only numbers from the catalogue and ids from the narration.
 Return {"characters": [{"name": "Anna Reyes", "aliases": ["Anna", "Reyes"], "intro": "a nurse waits at the gate",
 "lead": false, "tiles": [12, 40]}], "events": [{"scene": "07", "what": "the fire at the mill", "tiles": [55, 56]}],
-"spoilers": [187]}
+"spoilers": [187], "other": []}

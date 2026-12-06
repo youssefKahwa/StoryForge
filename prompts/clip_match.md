@@ -1,5 +1,5 @@
 ---
-version: 0.7.0
+version: 0.8.0
 tier: high
 ---
 ## system
@@ -21,7 +21,7 @@ may only have something close to). "(none)" when there is no main video.
 Narration, one line per video shot: shot id | seconds | what the narrator says:
 {{shots}}
 
-For every video shot give up to 3 picks, best first. The later picks are real alternatives: they are used when the
+For every video shot give up to 4 picks, best first. The later picks are real alternatives: they are used when the
 first has already been shown elsewhere or turns out unusable.
 - What is being said decides the picture. Exact first: the character, place, object or event being named, at that
   moment of the story. The picture must match THAT shot, not the shot before or after it.
@@ -37,7 +37,9 @@ first has already been shown elsewhere or turns out unusable.
 - When the narrator gives an opinion or explains a theme, show the moment it is about, or the character it is about,
   from what has already been told. The same mood alone is not a reason to pick a moment.
 - Different shots show different moments. The viewer must feel the video keeps showing something new, so spread your
-  first picks over the whole catalogue; the same moment as first pick on two shots is a last resort.
+  first picks over the whole catalogue; the same moment as first pick on two shots is a last resort. A moment can be
+  shown twice at most, 90 seconds apart: any other repeat is thrown away and leaves the shot empty. When a few moments
+  fit many neighbouring shots, share them out: a different one for each shot.
 - Two neighbouring shots should not look alike: avoid the same person in the same room back to back when the words
   allow something else.
 - A poor match is worse than no pick. Give fewer picks, or "picks": [], rather than footage that has nothing to do with
