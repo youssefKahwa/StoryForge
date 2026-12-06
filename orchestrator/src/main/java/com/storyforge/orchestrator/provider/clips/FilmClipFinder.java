@@ -5,6 +5,7 @@ import com.storyforge.orchestrator.inspiration.MainVideoReader;
 import com.storyforge.orchestrator.media.FfmpegService;
 import com.storyforge.orchestrator.model.Alignment;
 import com.storyforge.orchestrator.model.LicenseRecord;
+import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Scene;
 import com.storyforge.orchestrator.model.ShotList;
 import com.storyforge.orchestrator.model.ShotList.Shot;
@@ -59,6 +60,8 @@ import tools.jackson.databind.json.JsonMapper;
  *       the copies of each moment, so the same footage is never counted twice.</li>
  *   <li>Catalogue: one copy of every moment is shown to Claude on numbered contact sheets and described once
  *       ({@code clip_describe}); the catalogue is cached per work, so the next video on it costs nothing.</li>
+ *   <li>Story order: one text call ({@code clip_cast}) says who and what each moment shows; {@link StoryGate} holds a
+ *       moment back until the narration gets there.</li>
  *   <li>Matching: one text call ({@code clip_match}) gives each narration shot up to three ranked moments.</li>
  *   <li>Assignment: {@link FootagePlanner} takes the best pick that respects the limit on repeats. A shot left empty
  *       goes on with the previous scene, then gets one more matching pass; only what is still empty moves on to real
@@ -217,9 +220,10 @@ public class FilmClipFinder {
             String creatorLines = creatorLines(timeline, main, usable);
             Set<Integer> creatorMoments = timeline == null ? Set.of() : timeline.parts().stream()
                     .map(CreatorShots.Part::moment).filter(m -> m != null).collect(Collectors.toSet());
+            StoryGate gate = gate(context, work, usable, described, alignment, scenes);
             Map<String, List<Pick>> ranked = match(context, work, candidates, usable, described, alignment,
-                    creatorLines);
-            FootagePlanner planner = new FootagePlanner(usable, maxUses, beats);
+                    creatorLines, gate);
+            FootagePlanner planner = new FootagePlanner(usable, maxUses, beats, gate);
             Placing placing = new Placing(context, work, dir, planner, shots.durationSec() * share, width, height,
                     creatorMoments);
             List<Shot> gaps = new ArrayList<>();
@@ -234,8 +238,9 @@ public class FilmClipFinder {
             int continued = placing.clips.size() - matched;
             double empty = gaps.stream().mapToDouble(Shot::duration).sum();
             if (empty > shots.durationSec() * EXTRA_PASS_ABOVE) {
-                extraPass(context, work, gaps, usable, described, alignment, placing, creatorLines);
+                extraPass(context, work, gaps, usable, described, alignment, placing, creatorLines, gate);
             }
+            context.files().write(Stage.ASSETS, "footage_shots.json", shown(planner, candidates, described, alignment));
             log.info("Run {}: footage on {} shot(s), {} s of {} s ({} matched, {} continued, {} from a second pass); "
                     + "{} shot(s) left for other pictures", context.run().id(), placing.clips.size(),
                     fmt(placing.total), fmt(shots.durationSec()), matched, continued,
@@ -287,16 +292,53 @@ public class FilmClipFinder {
         }).mapToDouble(Segment::length).sum();
     }
 
+    /** Who and what each moment shows, as the time it may first be on screen; no limits when the call fails. */
+    private StoryGate gate(StageContext context, Work work, List<Segment> usable, Map<Integer, CatalogEntry> moments,
+                           Alignment alignment, List<Scene> scenes) {
+        try {
+            Outline outline = context.files().read(Stage.OUTLINE, "outline.json", Outline.class);
+            StoryGate.Cast cast = llm.json(context, Stage.ASSETS, "clip_cast", Map.of(
+                    "work", label(work),
+                    "catalog", usable.stream().filter(Segment::best)
+                            .map(s -> s.tile() + " | " + moments.get(s.moment()).scene())
+                            .collect(Collectors.joining("\n")),
+                    "narration", scenes.stream().filter(s -> s.narration() != null)
+                            .map(s -> s.id() + " | " + s.narration().replaceAll("\\s+", " ").strip())
+                            .collect(Collectors.joining("\n"))), StoryGate.Cast.class);
+            StoryGate gate = StoryGate.of(cast, usable, alignment, StoryGate.payoffAt(scenes, outline, alignment));
+            log.info("Run {}: story order for the footage: {}", context.run().id(), gate);
+            return gate;
+        } catch (RuntimeException e) {
+            log.warn("Run {}: story order unknown, footage may run ahead of the narration: {}", context.run().id(),
+                    e.getMessage());
+            return StoryGate.open();
+        }
+    }
+
+    /** What the viewer hears and sees on one shot, to review the matching. */
+    record Shown(String shot, double start, String said, List<String> shows) {
+    }
+
+    private static List<Shown> shown(FootagePlanner planner, List<Shot> shots, Map<Integer, CatalogEntry> moments,
+                                     Alignment alignment) {
+        Map<String, Shot> byId = shots.stream().collect(Collectors.toMap(Shot::id, s -> s));
+        return planner.placed().stream().sorted(Comparator.comparingDouble(c -> c.need().start()))
+                .map(c -> new Shown(c.need().id(), c.need().start(),
+                        RevisionService.spoken(alignment, byId.get(c.need().id())),
+                        c.moments().stream().map(m -> moments.get(m).scene()).toList())).toList();
+    }
+
     /** The shots still empty, matched again against only the moments not on screen yet. */
     private void extraPass(StageContext context, Work work, List<Shot> gaps, List<Segment> usable,
                            Map<Integer, CatalogEntry> moments, Alignment alignment, Placing placing,
-                           String creatorLines) {
+                           String creatorLines, StoryGate gate) {
         List<Segment> unused = usable.stream().filter(s -> !placing.planner.used(s.moment())).toList();
         if (unused.isEmpty()) {
             return;
         }
         try {
-            Map<String, List<Pick>> ranked = match(context, work, gaps, unused, moments, alignment, creatorLines);
+            Map<String, List<Pick>> ranked = match(context, work, gaps, unused, moments, alignment, creatorLines,
+                    gate);
             gaps.removeIf(shot -> placing.place(shot, () -> placing.planner.choose(need(shot),
                     ranked.getOrDefault(shot.id(), List.of()))));
         } catch (RuntimeException e) {
@@ -307,9 +349,20 @@ public class FilmClipFinder {
     /** One text call: up to three ranked moments for every shot. */
     private Map<String, List<Pick>> match(StageContext context, Work work, List<Shot> shots, List<Segment> usable,
                                           Map<Integer, CatalogEntry> moments, Alignment alignment,
-                                          String creatorLines) {
-        String catalogLines = usable.stream().filter(Segment::best).map(s -> s.tile() + " | " + fmt1(s.length())
-                + " s | " + tags(s) + " | " + moments.get(s.moment()).scene()).collect(Collectors.joining("\n"));
+                                          String creatorLines, StoryGate gate) {
+        List<String> catalog = new ArrayList<>();
+        for (Segment s : usable) {
+            Optional<Shot> first = shots.stream().filter(shot -> gate.allows(s, need(shot))).findFirst();
+            if (s.best() && first.isPresent()) {
+                catalog.add(s.tile() + " | " + fmt1(s.length()) + " s | " + tags(s) + " | "
+                        + (gate.limited(s.moment()) ? "[not before " + first.get().id() + "] " : "")
+                        + moments.get(s.moment()).scene());
+            }
+        }
+        if (catalog.isEmpty()) {
+            return Map.of();
+        }
+        String catalogLines = String.join("\n", catalog);
         String shotLines = shots.stream().map(s -> s.id() + " | " + fmt1(s.duration()) + " s | "
                 + RevisionService.spoken(alignment, s)).collect(Collectors.joining("\n"));
         Matches matches = llm.json(context, Stage.ASSETS, "clip_match", Map.of(

@@ -108,7 +108,7 @@ public final class StoryCheck {
     }
 
     /** The index of the first scene of the payoff beat (else of the last beat): the story-first rule stops there. */
-    static int storyEnd(List<Scene> scenes, String payoffBeat) {
+    public static int storyEnd(List<Scene> scenes, String payoffBeat) {
         String stop = payoffBeat != null ? payoffBeat : scenes.get(scenes.size() - 1).beat();
         for (int i = 1; i < scenes.size(); i++) {
             if (stop != null && stop.equals(scenes.get(i).beat())) {

@@ -1,5 +1,5 @@
 ---
-version: 0.6.0
+version: 0.7.0
 tier: high
 ---
 ## system
@@ -10,6 +10,7 @@ video: while the narrator talks, the viewer sees the exact moment of the work be
 Work: {{work}}
 Footage catalogue, one line per moment of the work: number | seconds | tags | what it shows.
 Tags: dark = hard to read on a phone, soft = low-quality copy, - = fine.
+"[not before shot_052]" = the narration only gets to that person or event at shot_052.
 {{catalog}}
 
 The owner's MAIN VIDEO, which our narration adapts part by part in the same order. Every ~10 seconds: when | what was
@@ -28,8 +29,13 @@ first has already been shown elsewhere or turns out unusable.
   in another language). When it showed catalogue moments there and they fit our words, pick them first. When it
   showed footage described in words, pick the catalogue moment closest to that description (same character, place or
   action).
-- When the narrator gives an opinion or explains a theme, show the scene it is about, or the character it is about,
-  or a scene with the same mood.
+- The picture never runs ahead of the narrator. Never pick a "[not before shot_X]" moment for an earlier shot (it is
+  thrown away), and never show a person, an injury, a place or an event the narration has not reached yet. This also
+  holds when the main video showed it there.
+- When the narrator brings in a person, show that person right there, and keep showing the people the narrator is
+  talking about.
+- When the narrator gives an opinion or explains a theme, show the moment it is about, or the character it is about,
+  from what has already been told. The same mood alone is not a reason to pick a moment.
 - Different shots show different moments. The viewer must feel the video keeps showing something new, so spread your
   first picks over the whole catalogue; the same moment as first pick on two shots is a last resort.
 - Two neighbouring shots should not look alike: avoid the same person in the same room back to back when the words
@@ -39,5 +45,6 @@ first has already been shown elsewhere or turns out unusable.
 - Prefer moments at least as long as the shot, and avoid dark or soft moments when a clean one fits as well.
 - When a pick is shorter than the shot, add 1-2 more in "more" (played right after it, in that order) that stay on the
   SAME idea: the same moment from another angle, the same character, or the same place.
-- The first shots (the hook) should be strong, striking footage.
+- The first shots (the hook) show the main character and the life the story opens with, in its strongest images. A
+  line that teases the ending ("stay to the end") never shows the ending.
 Return {"matches": [{"shot": "shot_012", "picks": [{"tile": 7, "more": [8]}, {"tile": 15}, {"tile": 22}]}]}

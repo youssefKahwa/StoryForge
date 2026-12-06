@@ -2,6 +2,7 @@ package com.storyforge.orchestrator.provider.clips;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.storyforge.orchestrator.model.Alignment;
 import com.storyforge.orchestrator.provider.clips.FootageIndex.Segment;
 import com.storyforge.orchestrator.provider.clips.FootagePlanner.Choice;
 import com.storyforge.orchestrator.provider.clips.FootagePlanner.Need;
@@ -366,5 +367,38 @@ class FootagePlannerTest {
             }
         });
         assertThat(planner.placed().size()).isLessThanOrEqualTo(20);
+    }
+
+    /** Moment 2 follows moment 1 in the source and shows a character who is named at 60 s. */
+    private static FootagePlanner gated(List<Segment> segments) {
+        StoryGate.Cast cast = new StoryGate.Cast(List.of(
+                new StoryGate.Person("Lead", List.of(), "", true, List.of()),
+                new StoryGate.Person("Tyler Durden", List.of("Tyler"), "", false, List.of(2))), List.of(), List.of());
+        Alignment alignment = new Alignment("test", 100,
+                List.of(new Alignment.Word("Tyler", 60, 60.4, "01")), List.of(new Alignment.SceneSpan("01", 0, 100)));
+        return new FootagePlanner(segments, 2, List.of(), StoryGate.of(cast, segments, alignment, 90));
+    }
+
+    @Test
+    void aCharacterIsNeverShownBeforeTheNarratorNamesThem() {
+        FootagePlanner planner = gated(library());
+
+        assertThat(place(planner, shot("s1", 0), picks(2, 5)).moments()).doesNotContain(2);
+        assertThat(planner.choose(shot("s2", 30), picks(2))).isEmpty();
+        assertThat(place(planner, shot("s3", 60), picks(2, 5)).moments()).startsWith(2);
+    }
+
+    @Test
+    void theCutsThatFollowAPickWaitForTheNarratorToo() {
+        // Two back-to-back cuts of 2 s: without the gate the second one fills the rest of the shot.
+        List<Segment> scene = List.of(segment(1, A, 0, 2.5, 1, 101, 40, false), segment(2, A, 2.5, 8, 2, 102, 40, false));
+
+        assertThat(new FootagePlanner(scene, 2).choose(shot("s1", 0), picks(1)).orElseThrow().moments())
+                .containsExactly(1, 2);
+        assertThat(gated(scene).choose(shot("s1", 0), picks(1)).map(Choice::moments).orElse(List.of()))
+                .doesNotContain(2);
+        FootagePlanner planner = gated(scene);
+        planner.choose(new Need("s0", 0, 1.5), picks(1)).ifPresent(planner::commit);
+        assertThat(planner.continuation(new Need("s1", 1.5, 4))).isEmpty();
     }
 }

@@ -21,7 +21,8 @@ import java.util.Set;
  *   <li>second use.</li>
  * </ol>
  * A moment is never used more than {@code maxUses} times, and a second use is at least {@link #MIN_REUSE_GAP} seconds
- * from every other use. Everything that goes on screen counts: extra moments and follow-on moments too.
+ * from every other use. Everything that goes on screen counts: extra moments and follow-on moments too. No step ever
+ * shows a moment the {@link StoryGate} still holds back.
  */
 final class FootagePlanner {
 
@@ -77,6 +78,7 @@ final class FootagePlanner {
     private final List<Segment> segments;
     private final int maxUses;
     private final List<Double> beats;
+    private final StoryGate gate;
     private final Map<Integer, Segment> byTile = new HashMap<>();
     private final Map<Integer, Segment> bestOf = new HashMap<>();
     /** The best copy of every moment of a set-up, longest first. */
@@ -97,6 +99,12 @@ final class FootagePlanner {
 
     /** {@code beats}: the music's beats in video time, sorted; cuts inside a montage move onto them. */
     FootagePlanner(List<Segment> segments, int maxUses, List<Double> beats) {
+        this(segments, maxUses, beats, StoryGate.open());
+    }
+
+    /** {@code gate}: from when each moment may be on screen. */
+    FootagePlanner(List<Segment> segments, int maxUses, List<Double> beats, StoryGate gate) {
+        this.gate = gate;
         this.segments = segments;
         this.maxUses = maxUses;
         this.beats = beats;
@@ -300,7 +308,7 @@ final class FootagePlanner {
 
     private boolean passes(Segment segment, Need need, int step) {
         int moment = segment.moment();
-        if (blocked.contains(moment) || blockedForShot.contains(moment)) {
+        if (blocked.contains(moment) || blockedForShot.contains(moment) || !gate.allows(segment, need)) {
             return false;
         }
         List<Double> times = uses.getOrDefault(moment, List.of());
