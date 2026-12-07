@@ -43,6 +43,37 @@ class CritiqueStageTest {
     }
 
     @Test
+    void aScriptBetweenTheOwnersLengthAndThePlannedOneIsNotPadded() {
+        assertThat(CritiqueStage.lengthTarget(1099, 900, 1200)).isEqualTo(1099);
+        // Shorter than the owner asked, or longer than planned, is still fixed.
+        assertThat(CritiqueStage.lengthTarget(700, 900, 1200)).isEqualTo(900);
+        assertThat(CritiqueStage.lengthTarget(1400, 900, 1200)).isEqualTo(1200);
+        assertThat(CritiqueStage.lengthTarget(150, 180, 180)).isEqualTo(180);
+    }
+
+    @Test
+    void anEditThatLosesTheIntroIsRefused() {
+        String intro = "## SCENE 01 | beat: intro | duration_target: 10s\n[VOICE: narrator_main]\nWatch closely.\n\n";
+        String first = "## SCENE 02 | beat: part_1 | duration_target: 10s\n[VOICE: narrator_main]\nA boat lands.\n";
+        assertThat(CritiqueStage.sameScenes(SfmParser.parse(intro + first), SfmParser.parse(first))).isFalse();
+        assertThat(CritiqueStage.sameScenes(SfmParser.parse(intro + first),
+                SfmParser.parse(intro + first.replace("lands", "docks")))).isTrue();
+    }
+
+    @Test
+    void aCorrectionReplacesOneNarratedLineAndNothingElse() {
+        String markup = "## SCENE 01 | beat: part_1 | duration_target: 10s\n[VOICE: narrator_main]\n"
+                + "He opens the door. She died in the water. He sits down.\n@visual: a lake at night\n";
+        assertThat(CritiqueStage.apply(markup, new CritiqueStage.Correction("01", "She died in the water.",
+                "The children died in the water.", "he shot her")))
+                .contains("He opens the door. The children died in the water. He sits down.");
+        for (String unusable : List.of("She drowned.", "He", "a lake at night", "")) {
+            assertThat(CritiqueStage.apply(markup, new CritiqueStage.Correction("01", unusable, "No.", "")))
+                    .isEqualTo(markup);
+        }
+    }
+
+    @Test
     void aPreviewKeepsWholeScenesFromTheStart() {
         StringBuilder markup = new StringBuilder();
         for (int i = 1; i <= 5; i++) {

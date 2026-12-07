@@ -1,5 +1,6 @@
 package com.storyforge.orchestrator.stage.worker;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.storyforge.orchestrator.config.StoryForgeProperties;
 import com.storyforge.orchestrator.model.Critique;
 import com.storyforge.orchestrator.model.Dossier;
@@ -32,6 +33,12 @@ public class CritiqueStage implements StageWorker {
     private static final Logger log = LoggerFactory.getLogger(CritiqueStage.class);
 
     private record Version(String markup, List<Scene> scenes, Critique critique) {
+    }
+
+    public record Correction(String scene, String old, @JsonProperty("new") String fixed, String why) {
+    }
+
+    public record Corrections(List<Correction> corrections) {
     }
 
     /** The whole script of a preview run, for the owner to read. */
@@ -81,10 +88,12 @@ public class CritiqueStage implements StageWorker {
         int wordsPerMinute = calibration.wordsPerMinute(voice);
         int preview = properties.defaults().preview();
         // A preview shortens the run after this stage, so when it runs again the outline knows the script's length.
-        int targetSeconds = preview > 0 && outline.totalSeconds() > 0 ? outline.totalSeconds()
+        int plannedSeconds = preview > 0 && outline.totalSeconds() > 0 ? outline.totalSeconds()
                 : context.run().targetSeconds();
+        int floor = context.run().requestedSeconds();
+        int targetSeconds = lengthTarget(estimatedSeconds(SfmParser.parse(markup), wordsPerMinute), floor,
+                plannedSeconds);
         double tolerance = properties.qa().durationTolerance() * LENGTH_MARGIN;
-        int targetWords = (int) Math.round(targetSeconds * wordsPerMinute / 60.0 * SPEECH_SHARE);
         Version best = null;
         String story = style.vars(context).get("story");
         int maxRewrites = properties.llm().maxRewrites();
@@ -94,6 +103,7 @@ public class CritiqueStage implements StageWorker {
                             Critique.class)
                     .evaluated(properties.qa().criticAverage(), properties.qa().criticHook(), round);
             List<Scene> scenes = SfmParser.parse(markup);
+            targetSeconds = lengthTarget(estimatedSeconds(scenes, wordsPerMinute), floor, plannedSeconds);
             critique = critique.withLength(wordCount(scenes), estimatedSeconds(scenes, wordsPerMinute), targetSeconds,
                     tolerance, wordsPerMinute);
             SpokenCheck.Result spoken = SpokenCheck.check(scenes);
@@ -117,19 +127,27 @@ public class CritiqueStage implements StageWorker {
                     "critique", json.writeValueAsString(critique),
                     "outline", outlineJson,
                     "claims", claimsJson,
-                    "total_words", String.valueOf(targetWords)));
+                    "total_words", String.valueOf(Math.round(targetSeconds * wordsPerMinute / 60.0 * SPEECH_SHARE))));
             String rewritten = llm.text(context, Stage.SCRIPT, "rewrite", vars);
             try {
-                SfmParser.parse(rewritten);
-                markup = rewritten;
+                if (sameScenes(scenes, SfmParser.parse(rewritten))) {
+                    markup = rewritten;
+                } else {
+                    log.warn("Run {}: the rewrite lost or changed scenes, keeping the version before it",
+                            context.run().id());
+                }
             } catch (SfmParseException e) {
                 log.warn("Rewrite produced invalid markup, keeping previous version: {}", e.getMessage());
             }
         }
+        targetSeconds = best.critique().targetSeconds();
         if (!best.critique().lengthOk()) {
             best = trimmed(context, best, targetSeconds, tolerance, wordsPerMinute);
         }
         best = endingCleaned(context, best, targetSeconds, tolerance, wordsPerMinute);
+        if (outline.spine() != null) {
+            best = corrected(context, best, claimsJson);
+        }
         context.files().write(Stage.CRITIQUE, "critique.json", best.critique());
         String kept = best.markup();
         List<Scene> scenes = best.scenes();
@@ -142,9 +160,66 @@ public class CritiqueStage implements StageWorker {
             log.info("Run {}: preview of {} of {} scenes, about {} s; the whole script is in {}", context.run().id(),
                     count, best.scenes().size(), seconds, FULL_SCRIPT);
             runs.updateTargetSeconds(context.run().id(), seconds);
+        } else if (targetSeconds != context.run().targetSeconds()) {
+            runs.updateTargetSeconds(context.run().id(), targetSeconds);
         }
         context.files().writeText(Stage.CRITIQUE, "script.sfm.md", kept);
         context.files().write(Stage.CRITIQUE, "scenes.json", scenes);
+    }
+
+    /**
+     * The length a script is held to. The outline may plan more than the owner asked for; a script that ends up between
+     * the two is finished, not short. Run 265 (asked 15 min, planned 20, written 18) was padded with "Her hair catches
+     * the light. It made no difference."
+     */
+    static int lengthTarget(double seconds, int floor, int planned) {
+        return Math.min(planned, Math.max(floor, (int) Math.round(seconds)));
+    }
+
+    /** An edit of the wording keeps every scene: run 265 lost its intro in a length edit. */
+    static boolean sameScenes(List<Scene> before, List<Scene> after) {
+        return before.stream().map(Scene::id).toList().equals(after.stream().map(Scene::id).toList());
+    }
+
+    /** The last look at the plot: single lines that contradict the film are replaced, nothing else can change. */
+    private Version corrected(StageContext context, Version best, String claimsJson) {
+        try {
+            Corrections answer = llm.json(context, Stage.CRITIQUE, "film_facts", Map.of(
+                    "topic", context.run().topicTitle(), "claims", claimsJson, "script", best.markup()),
+                    Corrections.class);
+            String markup = best.markup();
+            for (Correction correction : answer.corrections() == null ? List.<Correction>of() : answer.corrections()) {
+                String next = apply(markup, correction);
+                log.info("Run {}: scene {} {}: \"{}\" -> \"{}\" ({})", context.run().id(), correction.scene(),
+                        next.equals(markup) ? "correction not usable" : "corrected", correction.old(),
+                        correction.fixed(), correction.why());
+                markup = next;
+            }
+            return new Version(markup, SfmParser.parse(markup), best.critique());
+        } catch (RuntimeException e) {
+            log.warn("Run {}: the script was not checked against the film: {}", context.run().id(), e.getMessage());
+            return best;
+        }
+    }
+
+    /** The markup with this one correction; unchanged when its line is not there exactly once or is not narration. */
+    static String apply(String markup, Correction correction) {
+        String old = correction.old() == null ? "" : correction.old().strip();
+        String fixed = correction.fixed() == null ? "" : correction.fixed().strip();
+        int at = old.isEmpty() ? -1 : markup.indexOf(old);
+        if (at < 0 || fixed.isEmpty() || markup.indexOf(old, at + 1) >= 0 || (old + fixed).matches("(?s).*[\\n@#].*")) {
+            return markup;
+        }
+        String line = markup.substring(markup.lastIndexOf('\n', at) + 1, at + old.length()).strip();
+        if (line.startsWith("@") || line.startsWith("#")) {
+            return markup;
+        }
+        String next = markup.substring(0, at) + fixed + markup.substring(at + old.length());
+        try {
+            return sameScenes(SfmParser.parse(markup), SfmParser.parse(next)) ? next : markup;
+        } catch (SfmParseException e) {
+            return markup;
+        }
     }
 
     /** How many whole scenes from the start come closest to this length; at least one. */
@@ -204,7 +279,10 @@ public class CritiqueStage implements StageWorker {
                     targetSeconds, tolerance, wordsPerMinute);
             double before = Math.abs(best.critique().estimatedSeconds() - targetSeconds);
             double after = Math.abs(critique.estimatedSeconds() - targetSeconds);
-            if (after < before) {
+            if (!sameScenes(best.scenes(), scenes)) {
+                log.warn("Run {}: the length edit lost or changed scenes, keeping the version before it",
+                        context.run().id());
+            } else if (after < before) {
                 log.info("Run {} trimmed script from {} to {} words", context.run().id(), words, critique.words());
                 return new Version(markup, scenes, critique);
             }
