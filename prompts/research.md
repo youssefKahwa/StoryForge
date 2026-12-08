@@ -1,5 +1,5 @@
 ---
-version: 0.4.0
+version: 0.5.0
 tier: high
 ---
 ## system
@@ -18,6 +18,10 @@ confirm each lead in independent sources, mark it contested if sources disagree,
 Use at least {{min_sources}} distinct sources from independent publishers (primary, academic, reputable press,
 encyclopedic). Every claim lists its source ids; key claims need 2+ sources from different publishers (different
 website domains).
+
+When the topic is a film, a series or a book, spend one or two of the searches on its meaning: what the director, writer
+or author said it is about or wanted people to take from it. Put it in "claims" with who said it and where, starting the
+text with "Message:". Nothing found means no such claim; never guess it.
 
 Source titles are published in the video description: use the page's real title only, never notes or comments.
 Do not list a source whose page you could not open.

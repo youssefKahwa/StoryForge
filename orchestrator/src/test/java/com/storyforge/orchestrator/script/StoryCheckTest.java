@@ -109,6 +109,48 @@ class StoryCheckTest {
         assertThat(StoryCheck.check(SfmParser.parse(before), plants(lamp, key)).flags()).isEmpty();
     }
 
+    private static Outline people(Outline.Message message, Outline.Person... people) {
+        return new Outline(1000, List.of(), new Outline.Spine(null, List.of(new Outline.Plant("c", "part_1", "part_3")),
+                List.of(), 0, List.of(people), message));
+    }
+
+    @Test
+    void aPersonIsIntroducedWhereTheStoryFirstNamesThem() {
+        Outline outline = people(null,
+                new Outline.Person("Teddy", "a US marshal who lost his wife", "part_1", true, List.of("marshal")),
+                new Outline.Person("Chuck", "his new partner", "part_1", true, List.of("partner")),
+                new Outline.Person("Nobody", "never in the script", "part_2", false, List.of("guard")));
+        String intro = scene("01", "part_1", "Teddy lands on an island.");
+
+        assertThat(StoryCheck.check(SfmParser.parse(intro + scene("02", "part_1", "Meet Teddy. Teddy is a US marshal. He is "
+                + "seasick. A man lights his cigarette. His name is Chuck, and he's the new partner.")), outline).flags())
+                .isEmpty();
+        // Run 265: "So Chuck hands him one", before anyone said who Chuck is.
+        assertThat(StoryCheck.check(SfmParser.parse(intro + scene("02", "part_1", "Meet Teddy. Teddy is a US marshal. He is "
+                + "seasick. He pats his pockets. So Chuck hands him one. They smoke. The island appears. They land.")
+                + scene("03", "part_2", "His partner waits.")), outline).flags()).singleElement().satisfies(f -> {
+                    assertThat(f.severity()).isEqualTo("major");
+                    assertThat(f.sceneId()).isEqualTo("02");
+                    assertThat(f.issue()).startsWith("Chuck is named without being introduced").contains("his new partner");
+                });
+    }
+
+    @Test
+    void theEndSaysWhatTheStoryWantsToTellUs() {
+        Outline outline = people(new Outline.Message("guilt we don't face builds its own prison", List.of("guilt"),
+                List.of()));
+        String story = scene("01", "part_1", "A man lands on an island.") + scene("02", "part_2", "He asks her why.")
+                + scene("03", "part_3", "He says his real name.");
+
+        assertThat(StoryCheck.check(SfmParser.parse(story + scene("04", "part_4", "Guilt builds its own prison. What would "
+                + "you do?")), outline).flags()).isEmpty();
+        assertThat(StoryCheck.check(SfmParser.parse(story + scene("04", "part_4", "He walks away. Which clue did you see?")),
+                outline).flags()).singleElement().satisfies(f -> assertThat(f.issue()).startsWith("The end has no message"));
+        // A script that stops before the twist has no conclusion yet.
+        assertThat(StoryCheck.check(SfmParser.parse(scene("01", "part_1", "A man lands.") + scene("02", "part_2", "He asks "
+                + "why.")), outline).flags()).isEmpty();
+    }
+
     @Test
     void aStoryWithoutDialogueOrWithALongIntroFailsTheRound() {
         String described = "The house stands at the end of the road and the snow keeps falling on it. ".repeat(25);

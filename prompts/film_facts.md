@@ -1,5 +1,5 @@
 ---
-version: 0.2.0
+version: 0.3.0
 tier: high
 ---
 ## system
@@ -28,7 +28,8 @@ details twice:
 - words that make no sense because the transcript was garbled;
 - a sentence that contradicts another sentence of the script;
 - a person called by a name before the script has said who that is: the sentence where they first get the name says it
-  ("So his new partner, Anna, hands him one").
+  ("So his new partner, Anna, hands him one");
+- "the director wanted", "the author said" and the like without a claim that proves it: "what the film tells us" instead.
 Correct only what you are SURE is wrong. A shortened or paraphrased event is fine, and so is an interpretation most
 viewers share. Style is not your job: leave every other sentence alone.
 

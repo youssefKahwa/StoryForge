@@ -33,8 +33,24 @@ public record Outline(int totalSeconds, List<Beat> beats, Spine spine) {
         }
     }
 
-    /** arc: setup, inciting moment, escalation, twist, ending; plants: clue -> where it pays off; hooks: 3 options. */
-    public record Spine(Arc arc, List<Plant> plants, List<String> hooks, Integer chosenHook) {
+    /**
+     * arc: setup, inciting moment, escalation, twist, ending; plants: clue -> where it pays off; hooks: 3 options;
+     * people: whom the viewer must meet, in the order they enter; message: what the conclusion leaves them with.
+     */
+    public record Spine(Arc arc, List<Plant> plants, List<String> hooks, Integer chosenHook, List<Person> people,
+                        Message message) {
+
+        public Spine(Arc arc, List<Plant> plants, List<String> hooks, Integer chosenHook) {
+            this(arc, plants, hooks, chosenHook, List.of(), null);
+        }
+    }
+
+    /** {@code who}: what the viewer is told when they enter; {@code keywords}: one of them is said in that introduction. */
+    public record Person(String name, String who, String entersIn, Boolean main, List<String> keywords) {
+    }
+
+    /** {@code claimIds}: the researched claims with the filmmaker's own words; empty when it is our reading. */
+    public record Message(String text, List<String> keywords, List<String> claimIds) {
     }
 
     public record Arc(String setup, String incident, String escalation, String twist, String ending) {
