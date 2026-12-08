@@ -87,7 +87,9 @@ public class QaService {
         checks.add(check("video.resolution", "technical", CRITICAL,
                 info.width() == spec.width() && info.height() == spec.height(),
                 info.width() + "x" + info.height() + " (expected " + spec.width() + "x" + spec.height() + ")"));
-        checks.add(check("video.fps", "technical", CRITICAL, Math.abs(info.fps() - spec.fps()) < 0.01,
+        // The average: each join with the intro and the end card adds up to one sound block (21 ms) without a frame, which
+        // is 0.01 fps on a 3-minute video. A real 29.97 still fails.
+        checks.add(check("video.fps", "technical", CRITICAL, Math.abs(info.fps() - spec.fps()) < 0.02,
                 fmt(info.fps()) + " fps (expected " + spec.fps() + ")"));
         checks.add(check("video.audio_stream", "technical", CRITICAL, info.hasAudio(),
                 info.hasAudio() ? "audio codec " + info.audioCodec() : "no audio stream"));

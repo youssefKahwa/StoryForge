@@ -81,4 +81,12 @@ class HostPlannerTest {
         assertThat(kept.get(0)[0]).isEqualTo(588);
         assertThat(HostPlanner.clearOf(ranges, List.of())).hasSize(3);
     }
+
+    @Test
+    void talkingLogoGivesWayToAHeadline() {
+        List<double[]> ranges = List.of(new double[] {20, 23}, new double[] {60, 64}, new double[] {164.05, 175.65});
+        List<double[]> kept = HostPlanner.besideHeadlines(ranges,
+                List.of(new double[] {61, 64.2}, new double[] {165.75, 168.95}));
+        assertThat(kept).containsExactly(new double[] {20, 23}, new double[] {168.95, 175.65});
+    }
 }

@@ -113,7 +113,8 @@ public class VisualPlanStage implements StageWorker {
         Outline outline = context.files().read(Stage.OUTLINE, "outline.json", Outline.class);
         List<double[]> cards = EdlBuilder.cardWindows(EdlBuilder.chapters(scenes, alignment, outline), fps);
         context.files().write(Stage.VISUAL_PLAN, OVERLAYS,
-                overlays(shots, directed.overlays(), animated.callouts(), cards));
+                overlays(shots, directed.overlays(), animated.callouts(), cards,
+                        headline -> said(headline, alignment.words())));
         context.files().write(Stage.VISUAL_PLAN, SHOTLIST, shots);
     }
 
@@ -128,14 +129,14 @@ public class VisualPlanStage implements StageWorker {
      * <ol>
      *   <li>the director's own overlays (places, quotes, years);</li>
      *   <li>the headlines: a shot's key phrase in big letters over the moving film (they replaced the full-screen
-     *   text cards that interrupted run 198 every 25 s);</li>
+     *   text cards that interrupted run 198 every 25 s), only where the narrator says it;</li>
      *   <li>the callouts: the channel's logo with a short tag at an opinion or a question to the viewer (they replaced
      *   the masked host).</li>
      * </ol>
      */
     static List<Overlay> overlays(ShotList shots, List<Overlay> directed,
                                   List<com.storyforge.orchestrator.visual.MotionDirector.Callout> callouts,
-                                  List<double[]> cards) {
+                                  List<double[]> cards, java.util.function.Predicate<Overlay> said) {
         Map<String, Shot> byId = new HashMap<>();
         shots.shots().forEach(s -> byId.put(s.id(), s));
         List<double[]> animations = shots.shots().stream().filter(s -> s.animation() != null)
@@ -153,8 +154,10 @@ public class VisualPlanStage implements StageWorker {
                 continue;
             }
             double from = shot.start() + HEADLINE_LEAD;
-            place(out, new Overlay(Overlay.HEADLINE, shot.id(), from, from + HEADLINE_SECONDS, shot.text(), null),
-                    cards, animations, end);
+            Overlay headline = new Overlay(Overlay.HEADLINE, shot.id(), from, from + HEADLINE_SECONDS, shot.text(), null);
+            if (said.test(headline)) {
+                place(out, headline, cards, animations, end);
+            }
         }
         for (var callout : callouts) {
             Shot shot = byId.get(callout.shotId());
@@ -167,6 +170,27 @@ public class VisualPlanStage implements StageWorker {
         }
         out.sort(java.util.Comparator.comparingDouble(Overlay::start));
         return out;
+    }
+
+    /** Words this long before or after a headline still belong to it. */
+    static final double HEADLINE_REACH = 1.0;
+
+    /**
+     * Does the narrator say at least half of the headline's words while it is on screen? Run 265 showed "Who lit that?"
+     * over the wife, 14 seconds before the cigarette. Numbers are not compared: 1954 is spoken in words.
+     */
+    static boolean said(Overlay headline, List<Alignment.Word> words) {
+        List<String> wanted = java.util.Arrays.stream(plain(headline.title()).split(" "))
+                .filter(w -> !w.isEmpty() && w.chars().noneMatch(Character::isDigit)).toList();
+        java.util.Set<String> heard = words.stream().filter(w -> w.end() > headline.start() - HEADLINE_REACH
+                        && w.start() < headline.end() + HEADLINE_REACH)
+                .flatMap(w -> java.util.Arrays.stream(plain(w.text()).split(" ")))
+                .collect(java.util.stream.Collectors.toSet());
+        return wanted.stream().filter(heard::contains).count() * 2 >= wanted.size();
+    }
+
+    private static String plain(String text) {
+        return text.toLowerCase(java.util.Locale.ROOT).replaceAll("['\u2019]", "").replaceAll("[^\\p{L}\\p{N}]+", " ").strip();
     }
 
     /** The shortest an overlay may be shown once it is cut at the end of the video. */

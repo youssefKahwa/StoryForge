@@ -2,6 +2,7 @@ package com.storyforge.orchestrator.stage.worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.storyforge.orchestrator.model.Alignment;
 import com.storyforge.orchestrator.model.MotionGraphic;
 import com.storyforge.orchestrator.model.Overlay;
 import com.storyforge.orchestrator.model.ShotList;
@@ -35,7 +36,7 @@ class VisualPlanStageOverlaysTest {
                 new MotionDirector.Callout("c", "HOT TAKE", "On the animation"),
                 new MotionDirector.Callout("e", "YOUR CALL?", "Hero or villain?"));
 
-        List<Overlay> out = VisualPlanStage.overlays(shots, directed, callouts, List.of());
+        List<Overlay> out = VisualPlanStage.overlays(shots, directed, callouts, List.of(), h -> true);
 
         assertThat(out).extracting(Overlay::kind).containsExactly(Overlay.HEADLINE, Overlay.CALLOUT, Overlay.QUOTE,
                 Overlay.CALLOUT, Overlay.HEADLINE);
@@ -54,6 +55,21 @@ class VisualPlanStageOverlaysTest {
     }
 
     @Test
+    void aHeadlineIsShownOnlyWhereTheNarratorSaysIt() {
+        List<Alignment.Word> words = List.of(word("Back", 48.8), word("to", 49), word("Dolores", 49.5), word("again.", 50),
+                word("Remember", 68.2), word("who", 68.6), word("lit", 68.8), word("that.", 69));
+        ShotList shots = new ShotList(300, List.of(film("wife", 48.7, 52.7, "Who lit that?"),
+                film("cigarette", 68.1, 70.5, "Who lit that?"), film("year", 90, 94, "1954")));
+
+        assertThat(VisualPlanStage.overlays(shots, List.of(), List.of(), List.of(), h -> VisualPlanStage.said(h, words)))
+                .extracting(Overlay::shotId).containsExactly("cigarette", "year");
+    }
+
+    private static Alignment.Word word(String text, double start) {
+        return new Alignment.Word(text, start, start + 0.2, "01");
+    }
+
+    @Test
     void anOverlayUnderAChapterCardMovesJustPastItAndOneRunningIntoAnAnimationIsLeftOut() {
         MotionGraphic graphic = new MotionGraphic("chain", "THE RULES",
                 List.of(new MotionGraphic.Item("One", "", "one", 61.0)), "sky");
@@ -67,7 +83,7 @@ class VisualPlanStageOverlaysTest {
 
         List<Overlay> out = VisualPlanStage.overlays(shots,
                 List.of(new Overlay(Overlay.LOCATION, "l", 120.5, 125, "Bar", null)),
-                List.of(new MotionDirector.Callout("c", "MY TAKE", "Tyler is right")), cards);
+                List.of(new MotionDirector.Callout("c", "MY TAKE", "Tyler is right")), cards, h -> true);
 
         assertThat(out).extracting(Overlay::shotId).containsExactly("h", "l", "c");
         assertThat(out.get(0).start()).isEqualTo(53.8);

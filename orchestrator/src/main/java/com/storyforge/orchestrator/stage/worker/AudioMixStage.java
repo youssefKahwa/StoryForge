@@ -270,7 +270,8 @@ public class AudioMixStage implements StageWorker {
             Alignment alignment = files.read(Stage.ALIGN, "alignment.json", Alignment.class);
             List<double[]> busy = new ArrayList<>(characterSpans(files));
             busy.addAll(overlaySpans(files, Overlay.CALLOUT));
-            return HostPlanner.clearOf(HostPlanner.appearances(alignment.words(), alignment.durationSec()), busy);
+            return HostPlanner.besideHeadlines(HostPlanner.clearOf(HostPlanner.appearances(alignment.words(),
+                    alignment.durationSec()), busy), overlaySpans(files, Overlay.HEADLINE));
         } catch (RuntimeException e) {
             log.warn("Talking logo skipped: {}", e.getMessage());
             return List.of();

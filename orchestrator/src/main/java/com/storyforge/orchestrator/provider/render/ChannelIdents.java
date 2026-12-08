@@ -145,7 +145,7 @@ public class ChannelIdents {
     public Timeline wrap(Path content, Path output, double introAt, String voice) {
         Path intro = part(build("intro", voice));
         Path outro = part(build("outro", voice));
-        double at = introAt > 0.05 ? introAt : 0;
+        double at = wholeFrame(introAt);
         Path work = output.resolveSibling("ident-parts");
         try {
             Files.createDirectories(work);
@@ -153,11 +153,11 @@ public class ChannelIdents {
             Path rest = work.resolve("rest.ts");
             java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
             try {
-                var restJob = pool.submit(() -> encode(at > 0 ? List.of("-ss", f("%.3f", at), "-i", content.toString())
+                var restJob = pool.submit(() -> encode(at > 0 ? List.of("-ss", f("%.6f", at), "-i", content.toString())
                         : List.of("-i", content.toString()), rest));
                 if (at > 0) {
                     // -t after the input: as an input option FFmpeg let the audio run past it on this file.
-                    pool.submit(() -> encode(List.of("-i", content.toString(), "-t", f("%.3f", at)), hook)).get();
+                    pool.submit(() -> encode(List.of("-i", content.toString(), "-t", f("%.6f", at)), hook)).get();
                 }
                 restJob.get();
             } catch (InterruptedException e) {
@@ -190,6 +190,14 @@ public class ChannelIdents {
         } finally {
             deleteQuietly(work);
         }
+    }
+
+    /**
+     * The cut for the intro, on a frame of the content. Between two frames, the rest starts late by up to a frame, which
+     * is a small stop in the picture (run 265). Rounded down, so the frame itself is never skipped.
+     */
+    static double wholeFrame(double introAt) {
+        return introAt > 0.05 ? Math.floor(Math.round(introAt * FPS) * 1_000_000.0 / FPS) / 1_000_000 : 0;
     }
 
     /** A cached intro/outro as a join-ready part (same encoding as the content parts), made once. */

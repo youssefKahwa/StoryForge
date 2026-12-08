@@ -175,6 +175,31 @@ public final class HostPlanner {
         return kept;
     }
 
+    /**
+     * The talking logo next to the headlines: both sit at the bottom, and the logo hid the last word of one (run 265).
+     * A moment gives way to a headline and keeps its longer free side, if that is long enough to be worth a pop.
+     */
+    public static List<double[]> besideHeadlines(List<double[]> ranges, List<double[]> headlines) {
+        List<double[]> kept = new ArrayList<>();
+        for (double[] range : ranges) {
+            double start = range[0];
+            double end = range[1];
+            for (double[] headline : headlines) {
+                if (start < headline[1] && end > headline[0]) {
+                    if (headline[0] - start > end - headline[1]) {
+                        end = headline[0];
+                    } else {
+                        start = headline[1];
+                    }
+                }
+            }
+            if (end - start >= MIN_SECONDS) {
+                kept.add(new double[] {round(start), round(end)});
+            }
+        }
+        return kept;
+    }
+
     private static double[] span(Sentence sentence, double duration) {
         double start = Math.max(0.3, sentence.start() - 0.25);
         double end = Math.min(duration - 0.3, Math.max(sentence.end() + 0.5, start + MIN_SECONDS));
