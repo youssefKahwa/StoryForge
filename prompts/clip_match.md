@@ -1,5 +1,5 @@
 ---
-version: 0.9.1
+version: 0.10.0
 tier: high
 ---
 ## system
@@ -21,6 +21,9 @@ may only have something close to). "(none)" when there is no main video.
 
 Narration, one line per video shot: shot id | seconds | what the narrator says:
 {{shots}}
+
+The owner watched the finished video, wanted other pictures on these shots and said ("(none)" = said nothing). Follow it
+wherever the catalogue and the rules below allow it: {{note}}
 
 For every video shot give up to 4 picks, best first. The later picks are real alternatives: they are used when the
 first has already been shown elsewhere or turns out unusable.

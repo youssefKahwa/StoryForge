@@ -90,6 +90,9 @@ class MockPipelineE2ETest {
     private com.storyforge.orchestrator.run.RunLibrary library;
 
     @Autowired
+    private com.storyforge.orchestrator.revision.PartService parts;
+
+    @Autowired
     private QuickStartService quickStart;
 
     @BeforeAll
@@ -262,6 +265,39 @@ class MockPipelineE2ETest {
         assertThat(overrides.sceneMusic()).containsEntry("02", "none");
         assertThat(overrides.packageNotes()).containsExactly("[title] mention the lighthouse in the title");
         assertThat(executions.forRun(id).stream().filter(e -> e.getStage() == Stage.SCRIPT)).hasSize(1);
+    }
+
+    @Test
+    void aPartThatCannotBeChangedGoesBackToTheSameVideo() throws IOException {
+        long id = runFresh("Part check");
+        RunFiles files = artifacts.forRun(id);
+        byte[] video = Files.readAllBytes(files.path(Stage.ASSEMBLE, QaService.VIDEO));
+        String assets = files.readText(Stage.ASSETS, "assets.json");
+        assertThatThrownBy(() -> parts.change(id, "shot_001", "shot_002", "nicer", null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        parts.change(id, "shot_002", "shot_001", "auto", "closer");
+        assertThat(runs.get(id).getStatus()).isEqualTo(RunStatus.QUEUED);
+        assertThatThrownBy(() -> parts.back(id)).isInstanceOf(IllegalStateException.class);
+        assertThat(runs.claimNextQueued()).contains(id);
+        engine.execute(id);
+
+        // The mock profile has no film footage and no animations: nothing can replace the pictures.
+        assertThat(runs.get(id).getStatus()).isEqualTo(RunStatus.BLOCKED);
+        assertThat(runs.get(id).getStatusReason()).contains("Nothing else fitted");
+        assertThatThrownBy(() -> parts.keep(id)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> parts.change(id, "shot_001", "shot_001", "auto", null))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(parts.oldVideo(id)).isPresent();
+
+        parts.back(id);
+        assertThat(runs.get(id).getStatus()).isEqualTo(RunStatus.COMPLETED);
+        assertThat(runs.get(id).getState()).isEqualTo(RunState.LEARNING);
+        assertThat(Files.readAllBytes(files.path(Stage.ASSEMBLE, QaService.VIDEO))).isEqualTo(video);
+        assertThat(files.readText(Stage.ASSETS, "assets.json")).isEqualTo(assets);
+        assertThat(files.exists(Stage.PACKAGE, "thumbnail.png")).isTrue();
+        assertThat(parts.current(id)).isEmpty();
+        assertThat(revisions.list(id)).extracting(Revision::getStatus).containsExactly(RevisionStatus.UNDONE);
     }
 
     @Test

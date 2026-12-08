@@ -4,6 +4,7 @@ import com.storyforge.orchestrator.config.StoryForgeProperties;
 import com.storyforge.orchestrator.inspiration.MainVideoReader;
 import com.storyforge.orchestrator.media.FfmpegService;
 import com.storyforge.orchestrator.model.Alignment;
+import com.storyforge.orchestrator.model.FootageCut;
 import com.storyforge.orchestrator.model.LicenseRecord;
 import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Scene;
@@ -38,6 +39,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -100,6 +102,17 @@ public class FilmClipFinder {
                        double sourceSeconds, List<Integer> moments, List<Double> cuts, boolean creatorChoice) {
     }
 
+    /**
+     * Other clips for a part of a finished video: the new ones by shot, and for the whole video the moments and the
+     * pieces of footage on screen per shot.
+     */
+    public record Changed(Map<String, Clip> clips, Map<String, List<Integer>> moments,
+                          Map<String, List<FootageCut>> cuts) {
+        public static Changed none() {
+            return new Changed(Map.of(), Map.of(), Map.of());
+        }
+    }
+
     public record Described(Integer tile, String scene, Boolean text) {
     }
 
@@ -128,6 +141,9 @@ public class FilmClipFinder {
         }
     }
 
+    /** The pieces of footage each shot shows: shot id -> {@link FootageCut}s. */
+    public static final String CUTS = "footage_cuts.json";
+    private static final String SHOWN = "footage_shots.json";
     private static final Logger log = LoggerFactory.getLogger(FilmClipFinder.class);
     private static final Pattern BLACK = Pattern.compile("black_duration:([0-9.]+)");
     private static final Pattern VIDEO_FILE = Pattern.compile("(?i).+\\.(mp4|mkv|webm|mov|avi)");
@@ -207,57 +223,25 @@ public class FilmClipFinder {
             return Map.of();
         }
         try {
-            Work work = llm.json(context, Stage.ASSETS, "clip_work", Map.of("topic", context.run().topicTitle(),
-                    "narration", narration(scenes)), Work.class);
-            if (work.work() == null || work.work().isBlank() || work.queries() == null || work.queries().isEmpty()) {
-                log.info("Run {}: not about a screen work, no footage", context.run().id());
+            Footage footage = footage(context, shots, alignment, scenes);
+            if (footage == null) {
                 return Map.of();
             }
-            Path dir = library.resolve(slug(work.work()));
-            List<MediaSvcClient.Trailer> sources = sources(context, work, dir, false);
-            List<Segment> segments = index.segments(sources, dir);
-            if (segments.isEmpty()) {
-                return Map.of();
-            }
-            Map<Integer, CatalogEntry> moments = catalog(context, work, segments, dir);
-            Optional<CreatorShots.MainVideo> main = mainVideo(context);
-            CreatorShots.Timeline timeline = main.isPresent() ? creatorTimeline(context, work, main.get(), segments, dir)
-                    : null;
-            boolean fewMoments = differentFootage(segments, moments) < shots.durationSec() * TOP_UP_BELOW;
-            boolean fewOfTheCreators = timeline != null && timeline.coverage() < CREATOR_COVERAGE_TOP_UP;
-            if (fewMoments || fewOfTheCreators) {
-                List<MediaSvcClient.Trailer> wider = sources(context, work, dir, true);
-                if (wider.size() > sources.size()) {
-                    segments = index.segments(wider, dir);
-                    moments = catalog(context, work, segments, dir);
-                    if (main.isPresent()) {
-                        timeline = creatorTimeline(context, work, main.get(), segments, dir);
-                    }
-                }
-            }
-            Story story = story(context, work, usable(segments, moments), moments, alignment, scenes);
-            if (fetchMissing(context, work, dir, story.missing())) {
-                segments = index.segments(sources(context, work, dir, false), dir);
-                moments = catalog(context, work, segments, dir);
-                if (main.isPresent()) {
-                    timeline = creatorTimeline(context, work, main.get(), segments, dir);
-                }
-                story = story(context, work, usable(segments, moments), moments, alignment, scenes);
-            }
-            StoryGate gate = story.gate();
-            Map<Integer, CatalogEntry> described = moments;
-            List<Segment> usable = usable(segments, moments);
+            Work work = footage.work();
+            Path dir = footage.dir();
+            StoryGate gate = footage.gate();
+            Map<Integer, CatalogEntry> described = footage.moments();
+            List<Segment> usable = footage.usable();
             List<Shot> candidates = shots.shots().stream()
                     .filter(s -> !s.graphic() && !excluded.contains(s.id()) && s.duration() <= MAX_SHOT)
                     .sorted(Comparator.comparingDouble(Shot::start)).toList();
             if (candidates.isEmpty() || usable.isEmpty()) {
                 return Map.of();
             }
-            String creatorLines = creatorLines(timeline, main, usable);
-            Set<Integer> creatorMoments = timeline == null ? Set.of() : timeline.parts().stream()
-                    .map(CreatorShots.Part::moment).filter(m -> m != null).collect(Collectors.toSet());
+            String creatorLines = footage.creatorLines();
+            Set<Integer> creatorMoments = footage.creatorMoments();
             Map<String, List<Pick>> ranked = match(context, work, candidates, usable, described, alignment,
-                    creatorLines, gate);
+                    creatorLines, gate, "");
             FootagePlanner planner = new FootagePlanner(usable, maxUses, beats, gate);
             Placing placing = new Placing(context, work, dir, planner, shots.durationSec() * share, width, height,
                     creatorMoments);
@@ -276,8 +260,8 @@ public class FilmClipFinder {
                 extraPass(context, work, gaps, usable, described, alignment, placing, creatorLines, gate);
             }
             int misfits = check(context, work, candidates, ranked, alignment, gate, placing);
-            context.files().write(Stage.ASSETS, "footage_shots.json",
-                    shown(planner, candidates, described, alignment, gate));
+            context.files().write(Stage.ASSETS, SHOWN, shown(planner, candidates, described, alignment, gate));
+            context.files().write(Stage.ASSETS, CUTS, cuts(planner));
             log.info("Run {}: footage on {} shot(s), {} s of {} s ({} matched and {} continued at first, {} taken out by "
                     + "the check); {} shot(s) left for other pictures", context.run().id(), placing.clips.size(),
                     fmt(placing.total), fmt(shots.durationSec()), matched, continued, misfits,
@@ -289,6 +273,159 @@ public class FilmClipFinder {
             log.warn("Run {}: film footage skipped: {}", context.run().id(), e.getMessage());
             return Map.of();
         }
+    }
+
+    /** A work's usable footage, described and placed in the story as our narration tells it. */
+    private record Footage(Work work, Path dir, List<Segment> usable, Map<Integer, CatalogEntry> moments,
+                           StoryGate gate, String creatorLines, Set<Integer> creatorMoments) {
+    }
+
+    /** The footage for this narration; null when it is not about a screen work or none was found. */
+    private Footage footage(StageContext context, ShotList shots, Alignment alignment, List<Scene> scenes)
+            throws IOException {
+        Work work = llm.json(context, Stage.ASSETS, "clip_work", Map.of("topic", context.run().topicTitle(),
+                "narration", narration(scenes)), Work.class);
+        if (work.work() == null || work.work().isBlank() || work.queries() == null || work.queries().isEmpty()) {
+            log.info("Run {}: not about a screen work, no footage", context.run().id());
+            return null;
+        }
+        Path dir = library.resolve(slug(work.work()));
+        List<MediaSvcClient.Trailer> sources = sources(context, work, dir, false);
+        List<Segment> segments = index.segments(sources, dir);
+        if (segments.isEmpty()) {
+            return null;
+        }
+        Map<Integer, CatalogEntry> moments = catalog(context, work, segments, dir);
+        Optional<CreatorShots.MainVideo> main = mainVideo(context);
+        CreatorShots.Timeline timeline = main.isPresent() ? creatorTimeline(context, work, main.get(), segments, dir)
+                : null;
+        boolean fewMoments = differentFootage(segments, moments) < shots.durationSec() * TOP_UP_BELOW;
+        boolean fewOfTheCreators = timeline != null && timeline.coverage() < CREATOR_COVERAGE_TOP_UP;
+        if (fewMoments || fewOfTheCreators) {
+            List<MediaSvcClient.Trailer> wider = sources(context, work, dir, true);
+            if (wider.size() > sources.size()) {
+                segments = index.segments(wider, dir);
+                moments = catalog(context, work, segments, dir);
+                if (main.isPresent()) {
+                    timeline = creatorTimeline(context, work, main.get(), segments, dir);
+                }
+            }
+        }
+        Story story = story(context, work, usable(segments, moments), moments, alignment, scenes);
+        if (fetchMissing(context, work, dir, story.missing())) {
+            segments = index.segments(sources(context, work, dir, false), dir);
+            moments = catalog(context, work, segments, dir);
+            if (main.isPresent()) {
+                timeline = creatorTimeline(context, work, main.get(), segments, dir);
+            }
+            story = story(context, work, usable(segments, moments), moments, alignment, scenes);
+        }
+        List<Segment> usable = usable(segments, moments);
+        return new Footage(work, dir, usable, moments, story.gate(), creatorLines(timeline, main, usable),
+                timeline == null ? Set.of() : timeline.parts().stream().map(CreatorShots.Part::moment)
+                        .filter(m -> m != null).collect(Collectors.toSet()));
+    }
+
+    /**
+     * Other clips for some shots of a finished video, under the same rules as {@link #find}. The clips around them stay
+     * and still count (no moment too often, the story never runs backwards). What the shots show now and everything in
+     * {@code refused} cannot come back; other takes of the same set-up only when nothing else fits. A shot that gets
+     * nothing is not in the answer.
+     *
+     * @param savedAssets the pictures step's files of the video before the change
+     */
+    public Changed change(StageContext context, ShotList shots, Alignment alignment, List<Scene> scenes,
+                          Set<String> chosen, List<FootageCut> refused, String note, int width, int height,
+                          List<Double> beats, Path savedAssets) {
+        try {
+            Footage footage = footage(context, shots, alignment, scenes);
+            if (footage == null || footage.usable().isEmpty()) {
+                return Changed.none();
+            }
+            List<Segment> usable = footage.usable();
+            Map<String, List<FootageCut>> before = savedCuts(savedAssets, usable, footage.moments());
+            FootagePlanner planner = new FootagePlanner(usable, maxUses, beats, footage.gate());
+            List<FootageCut> unwanted = new ArrayList<>(refused);
+            for (Shot shot : shots.shots()) {
+                List<FootageCut> cuts = before.getOrDefault(shot.id(), List.of());
+                if (chosen.contains(shot.id())) {
+                    unwanted.addAll(cuts);
+                } else if (!onScreen(cuts, usable).isEmpty()) {
+                    planner.commit(new Choice(need(shot), onScreen(cuts, usable), 0));
+                }
+            }
+            Set<Integer> moments = onScreen(unwanted, usable).stream().map(p -> p.segment().moment())
+                    .collect(Collectors.toSet());
+            Set<Integer> families = onScreen(unwanted, usable).stream().map(p -> p.segment().family())
+                    .collect(Collectors.toSet());
+            Set<Integer> setUps = usable.stream().filter(s -> families.contains(s.family())).map(Segment::moment)
+                    .collect(Collectors.toSet());
+            setUps.addAll(moments);
+            List<Shot> part = shots.shots().stream().filter(s -> chosen.contains(s.id()) && s.duration() <= MAX_SHOT)
+                    .toList();
+            Placing placing = new Placing(context, footage.work(), footage.dir(), planner, Double.MAX_VALUE, width,
+                    height, footage.creatorMoments());
+            Map<String, List<Pick>> ranked = new HashMap<>();
+            List<Shot> open = new ArrayList<>(part);
+            for (Set<Integer> out : setUps.equals(moments) ? List.of(moments) : List.of(setUps, moments)) {
+                if (open.isEmpty()) {
+                    break;
+                }
+                planner.refuse(out);
+                Map<String, List<Pick>> picks = match(context, footage.work(), List.copyOf(open),
+                        usable.stream().filter(s -> !out.contains(s.moment())).toList(), footage.moments(), alignment,
+                        footage.creatorLines(), footage.gate(), note);
+                ranked.putAll(picks);
+                open.removeIf(shot -> placing.place(shot, () -> planner.choose(need(shot),
+                        picks.getOrDefault(shot.id(), List.of()))));
+            }
+            open.removeIf(shot -> placing.place(shot, () -> planner.continuation(need(shot))));
+            int misfits = check(context, footage.work(), part, ranked, alignment, footage.gate(), placing);
+            context.files().write(Stage.ASSETS, SHOWN, shown(planner, shots.shots(), footage.moments(), alignment,
+                    footage.gate()));
+            log.info("Run {}: other footage on {} of {} shot(s) ({} taken out by the check)", context.run().id(),
+                    placing.clips.size(), chosen.size(), misfits);
+            Map<String, List<Integer>> all = new HashMap<>();
+            planner.placed().forEach(choice -> all.put(choice.need().id(), choice.moments()));
+            return new Changed(Map.copyOf(placing.clips), all, cuts(planner));
+        } catch (IOException | RuntimeException e) {
+            log.warn("Run {}: no other footage for the part: {}", context.run().id(), e.getMessage());
+            return Changed.none();
+        }
+    }
+
+    private static Map<String, List<FootageCut>> cuts(FootagePlanner planner) {
+        Map<String, List<FootageCut>> out = new TreeMap<>();
+        planner.placed().forEach(choice -> out.put(choice.need().id(), choice.parts().stream()
+                .map(p -> new FootageCut(p.segment().source().videoId(), p.from(), p.seconds())).toList()));
+        return out;
+    }
+
+    /** The footage a finished video shows per shot; videos made before it was written down are read by description. */
+    private Map<String, List<FootageCut>> savedCuts(Path assets, List<Segment> usable,
+                                                    Map<Integer, CatalogEntry> moments) {
+        Path file = assets.resolve(CUTS);
+        if (Files.isRegularFile(file)) {
+            return json.readValue(file.toFile(), new TypeReference<Map<String, List<FootageCut>>>() { });
+        }
+        Map<String, List<FootageCut>> out = new HashMap<>();
+        Path shown = assets.resolve(SHOWN);
+        if (Files.isRegularFile(shown)) {
+            for (Shown shot : json.readValue(shown.toFile(), new TypeReference<List<Shown>>() { })) {
+                out.put(shot.shot(), usable.stream().filter(Segment::best)
+                        .filter(s -> shot.shows().contains(moments.get(s.moment()).scene()))
+                        .map(s -> new FootageCut(s.source().videoId(), s.start(), s.length())).toList());
+            }
+        }
+        return out;
+    }
+
+    /** Pieces of footage found again in the library as it is now. */
+    static List<Part> onScreen(List<FootageCut> cuts, List<Segment> usable) {
+        return cuts.stream().flatMap(cut -> usable.stream()
+                .filter(s -> s.source().videoId().equals(cut.videoId()) && cut.middle() >= s.start()
+                        && cut.middle() < s.end()).limit(1)
+                .map(s -> new Part(s, cut.from(), cut.seconds()))).toList();
     }
 
     private static Need need(Shot shot) {
@@ -532,7 +669,7 @@ public class FilmClipFinder {
         }
         try {
             Map<String, List<Pick>> ranked = match(context, work, gaps, unused, moments, alignment, creatorLines,
-                    gate);
+                    gate, "");
             gaps.removeIf(shot -> placing.place(shot, () -> placing.planner.choose(need(shot),
                     ranked.getOrDefault(shot.id(), List.of()))));
         } catch (RuntimeException e) {
@@ -540,10 +677,10 @@ public class FilmClipFinder {
         }
     }
 
-    /** One text call: up to four ranked moments for every shot. */
+    /** One text call: up to four ranked moments for every shot. {@code note}: what the owner asked for, if anything. */
     private Map<String, List<Pick>> match(StageContext context, Work work, List<Shot> shots, List<Segment> usable,
                                           Map<Integer, CatalogEntry> moments, Alignment alignment,
-                                          String creatorLines, StoryGate gate) {
+                                          String creatorLines, StoryGate gate, String note) {
         List<String> catalog = new ArrayList<>();
         for (int i = 0; i < gate.filmScenes().size(); i++) {
             Integer scene = i;
@@ -572,6 +709,7 @@ public class FilmClipFinder {
                 "work", label(work),
                 "catalog", catalogLines,
                 "creator", creatorLines,
+                "note", note == null || note.isBlank() ? "(none)" : note.strip(),
                 "shots", shotLines), Matches.class);
         Map<String, List<Pick>> ranked = new HashMap<>();
         for (Match match : matches.matches() == null ? List.<Match>of() : matches.matches()) {

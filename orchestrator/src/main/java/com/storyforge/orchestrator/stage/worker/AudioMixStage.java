@@ -363,8 +363,14 @@ public class AudioMixStage implements StageWorker {
             addSound(cues, "whoosh_fast", SWOOSH_ID, span[0] + 0.1, -26, "callout " + span[0]);
             addSound(cues, "pop", POP_ID, span[0] + 0.35, -22, "callout " + span[0]);
         }
+        // An explainer the owner replaced with film footage or another animation makes no sounds any more.
+        Set<String> replaced = files.exists(Stage.ASSETS, "assets.json")
+                ? files.read(Stage.ASSETS, "assets.json", AssetManifest.class).assets().stream()
+                        .filter(asset -> "clip".equals(asset.media()) || asset.scene() != null)
+                        .map(AssetManifest.Asset::shotId).collect(java.util.stream.Collectors.toSet())
+                : Set.of();
         for (ShotList.Shot shot : files.read(Stage.VISUAL_PLAN, VisualPlanStage.SHOTLIST, ShotList.class).shots()) {
-            if (shot.animation() == null) {
+            if (shot.animation() == null || replaced.contains(shot.id())) {
                 continue;
             }
             String reason = "animation " + shot.animation().template() + " " + shot.id();

@@ -34,6 +34,10 @@ const ApiRoutes = {
   revisions: (id) => `${API_BASE}/api/runs/${id}/revisions`,
   revision: (id, revisionId) => `${API_BASE}/api/runs/${id}/revisions/${revisionId}`,
   applyRevisions: (id) => `${API_BASE}/api/runs/${id}/revisions/apply`,
+  parts: (id) => `${API_BASE}/api/runs/${id}/parts`,
+  partAction: (id, action) => `${API_BASE}/api/runs/${id}/parts/${action}`,
+  partFrame: (id, shot, version) => `${API_BASE}/api/runs/${id}/parts/${shot}/frame?v=${encodeURIComponent(version)}`,
+  oldVideo: (id, version) => `${API_BASE}/api/runs/${id}/parts/old-video?v=${encodeURIComponent(version)}`,
   quickStart: () => `${API_BASE}/api/quick-start`,
   suggestTopics: (count) => `${API_BASE}/api/seed-topics/suggest?count=${count}`,
 

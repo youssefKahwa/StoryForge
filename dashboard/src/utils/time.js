@@ -8,6 +8,18 @@ export const duration = (seconds) => {
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
 };
 
+/** 65.4 -> "1:05". */
+export const clock = (seconds) => {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+/** "1:05", "1:05.5" or "65" -> seconds; null when it is not a time. */
+export const parseClock = (text) => {
+  const match = /^\s*(?:(\d+):)?(\d+(?:\.\d+)?)\s*$/.exec(text || '');
+  return match ? Number(match[1] || 0) * 60 + Number(match[2]) : null;
+};
+
 /** "just now", "12 min ago", "3 h ago", "yesterday", "4 days ago", then the date. */
 export const relativeTime = (iso) => {
   if (!iso) return '';

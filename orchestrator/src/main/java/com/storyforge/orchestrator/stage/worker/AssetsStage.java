@@ -1,7 +1,9 @@
 package com.storyforge.orchestrator.stage.worker;
 
+import com.storyforge.orchestrator.artifact.RunFiles;
 import com.storyforge.orchestrator.model.MapPin;
 import com.storyforge.orchestrator.model.Scene;
+import com.storyforge.orchestrator.revision.PartChange;
 import com.storyforge.orchestrator.settings.PreferencesService;
 import com.storyforge.orchestrator.sound.BeatGrid;
 import com.storyforge.orchestrator.sound.MusicPlanner;
@@ -92,11 +94,14 @@ public class AssetsStage implements StageWorker {
     private final MusicPlanner music;
     private final BeatGrid beatGrid;
     private final SceneDirector sceneDirector;
+    private final PartEditor partEditor;
 
     public AssetsStage(ImageProvider images, FormatRegistry formats, StoryForgeProperties properties,
                        RealMediaFinder finder, LlmRouter llm, FilmClipFinder clipFinder,
                        PreferencesService preferences, QuotaWaiter quotaWaiter, CharacterHost characterHost,
-                       MusicPlanner music, BeatGrid beatGrid, SceneDirector sceneDirector) {
+                       MusicPlanner music, BeatGrid beatGrid, SceneDirector sceneDirector,
+                       PartEditor partEditor) {
+        this.partEditor = partEditor;
         this.sceneDirector = sceneDirector;
         this.music = music;
         this.beatGrid = beatGrid;
@@ -466,8 +471,30 @@ public class AssetsStage implements StageWorker {
         }
     }
 
+    static Asset clipAsset(RunFiles files, Shot shot, FilmClipFinder.Clip clip) {
+        return new Asset(shot.id(), files.relative(clip.file()), shot.type(), "official-trailer", "clip", clip.label(),
+                shot.seed(), BigDecimal.ZERO, false, clip.license(), "clip", clip.credit());
+    }
+
+    static Asset sceneAsset(StageContext context, Shot shot, SceneDirector.Made scene, StoryForgeProperties.Video video) {
+        Path poster = scene.poster();
+        if (poster == null || !Files.isRegularFile(poster)) {
+            poster = context.files().path(Stage.ASSETS, shot.id() + ".png");
+            CardRenderer.kineticText(poster, video.width(), video.height(), shot.seed(), scene.ref().line());
+        }
+        context.usage().provider(SCENES);
+        return new Asset(shot.id(), context.files().relative(poster), shot.type(), SCENES, "remotion",
+                scene.ref().idea(), shot.seed(), BigDecimal.ZERO, false, LicenseRecord.generated(SCENES), "scene", null,
+                scene.ref());
+    }
+
     @Override
     public void execute(StageContext context) {
+        Optional<PartChange> part = context.files().readRoot(PartChange.FILE, PartChange.class);
+        if (part.isPresent()) {
+            partEditor.execute(context, part.get(), beats(context));
+            return;
+        }
         ShotList shots = context.files().read(Stage.VISUAL_PLAN, "shotlist.json", ShotList.class);
         FormatDefinition.Style style = formats.get(context.run().format()).style();
         List<Asset> assets = new ArrayList<>();
@@ -534,9 +561,7 @@ public class AssetsStage implements StageWorker {
             FilmClipFinder.Clip clip = clips.get(shot.id());
             if (clip != null) {
                 context.usage().provider("fair-use-clip");
-                assets.add(new Asset(shot.id(), context.files().relative(clip.file()), shot.type(), "official-trailer",
-                        "clip", clip.label(), shot.seed(), BigDecimal.ZERO, false, clip.license(), "clip",
-                        clip.credit()));
+                assets.add(clipAsset(context.files(), shot, clip));
                 continue;
             }
             RealMediaFinder.Found found = real.get(shot.id());
@@ -549,15 +574,7 @@ public class AssetsStage implements StageWorker {
             }
             SceneDirector.Made scene = animated.get(shot.id());
             if (scene != null) {
-                Path poster = scene.poster();
-                if (poster == null || !Files.isRegularFile(poster)) {
-                    poster = context.files().path(Stage.ASSETS, shot.id() + ".png");
-                    CardRenderer.kineticText(poster, video.width(), video.height(), shot.seed(), scene.ref().line());
-                }
-                context.usage().provider(SCENES);
-                assets.add(new Asset(shot.id(), context.files().relative(poster), shot.type(), SCENES, "remotion",
-                        scene.ref().idea(), shot.seed(), BigDecimal.ZERO, false, LicenseRecord.generated(SCENES),
-                        "scene", null, scene.ref()));
+                assets.add(sceneAsset(context, shot, scene, video));
                 continue;
             }
             String name = shot.id() + ".png";

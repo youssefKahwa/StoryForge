@@ -88,7 +88,8 @@ public class RevisionService {
         List<Revision> revisions = repository.findByRunIdOrderByCreatedAtAsc(runId);
         Instant finished = run.getFinishedAt();
         for (Revision revision : revisions) {
-            if (revision.getStatus() != RevisionStatus.QUEUED || finished == null
+            // A changed part is settled by the owner's Keep or Go back, not by the run.
+            if (revision.getKind() == RevisionKind.PART || revision.getStatus() != RevisionStatus.QUEUED || finished == null
                     || finished.isBefore(revision.getUpdatedAt())) {
                 continue;
             }
@@ -115,6 +116,7 @@ public class RevisionService {
                         .anyMatch(s -> s.id().equals(cleanTarget)), "Unknown scene " + cleanTarget);
                 require(MUSIC_CHOICES.contains(cleanNote), "Music choice must be one of " + MUSIC_CHOICES);
             }
+            case PART -> throw new IllegalArgumentException("A part is changed with /parts/change");
             case PACKAGE -> require(PACKAGE_TARGETS.contains(cleanTarget), "Target must be one of "
                     + PACKAGE_TARGETS);
         }
@@ -139,6 +141,9 @@ public class RevisionService {
         }
         RunFiles files = artifacts.forRun(runId);
         refuseIfLive(files);
+        if (files.readRoot(PartChange.FILE, PartChange.class).isPresent()) {
+            throw new IllegalStateException("Press Keep or Go back for the changed part first");
+        }
         List<Revision> pending = repository.findByRunIdAndStatus(runId, RevisionStatus.PENDING);
         if (pending.isEmpty()) {
             throw new IllegalArgumentException("No pending revisions to apply");
@@ -279,7 +284,7 @@ public class RevisionService {
     }
 
     /** Refuses when the video is already live or scheduled on YouTube: veto it first, then revise. */
-    private static void refuseIfLive(RunFiles files) {
+    static void refuseIfLive(RunFiles files) {
         if (!files.exists(Stage.PUBLISH, "publication.json")) {
             return;
         }

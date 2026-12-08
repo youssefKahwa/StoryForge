@@ -15,7 +15,7 @@ public final class RunFiles {
     private final Path root;
     private final JsonMapper json;
 
-    RunFiles(Path root, JsonMapper json) {
+    public RunFiles(Path root, JsonMapper json) {
         this.root = root;
         this.json = json;
     }
@@ -66,6 +66,11 @@ public final class RunFiles {
 
     /** Run-level file outside the stage folders (survives re-runs). */
     public <T> java.util.Optional<T> readRoot(String name, Class<T> type) {
+        Path file = root.resolve(name);
+        return Files.isRegularFile(file) ? java.util.Optional.of(json.readValue(file, type)) : java.util.Optional.empty();
+    }
+
+    public <T> java.util.Optional<T> readRoot(String name, TypeReference<T> type) {
         Path file = root.resolve(name);
         return Files.isRegularFile(file) ? java.util.Optional.of(json.readValue(file, type)) : java.util.Optional.empty();
     }

@@ -39,6 +39,11 @@ public final class EdlBuilder {
                 return new EdlShot(shot.id(), shot.sceneId(), ShotType.SCENE, shot.start(), shot.end(), asset.file(),
                         "none", scene.line(), "cut", asset.media(), null, null, null, null, scene.id());
             }
+            if (shot.graphic() && "clip".equals(asset.media())) {
+                // A text card the owner replaced with the film: the clip is the picture, the card is gone.
+                return new EdlShot(shot.id(), shot.sceneId(), ShotType.SYMBOLIC, shot.start(), shot.end(),
+                        asset.file(), "push_in", null, "cut", asset.media(), asset.credit(), null, null, null);
+            }
             return new EdlShot(shot.id(), shot.sceneId(), shot.type(), shot.start(), shot.end(), asset.file(),
                     shot.motion(), shot.text(), "cut", asset.media(), asset.credit(), null, null, shot.animation());
         }).toList());

@@ -7,5 +7,7 @@ public enum RevisionStatus {
     QUEUED,
     /** The re-rendered video contains it. */
     APPLIED,
+    /** The owner went back to the video before it. */
+    UNDONE,
     FAILED
 }

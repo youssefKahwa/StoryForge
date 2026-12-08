@@ -194,10 +194,9 @@ public class RemotionRenderer implements RenderProvider {
         int height = edl.height();
         int fps = edl.fps();
         int total = ranges.stream().mapToInt(FastLane.Range::frames).sum();
-        int designed = ranges.stream().filter(FastLane.Range::designed).mapToInt(FastLane.Range::frames).sum();
-        // Work units: a designed frame costs ~6 plain ones; the final join (a copy) next to nothing.
-        double units = designed * 6.0 + (total - designed) + total * 0.02;
-        log.info("Fast lane: {} of {} frames designed (Remotion), the rest by FFmpeg", designed, total);
+        // Pieces an earlier render of this video already drew, and that show exactly the same, are used again.
+        PieceCache cache = new PieceCache(runRoot, json, FILM_LOOK + " crf " + PIECE_CRF);
+        String code = codeVersion();
         List<int[]> designedRanges = new ArrayList<>();
         List<Path> designedFiles = new ArrayList<>();
         List<Path> order = new ArrayList<>();
@@ -205,19 +204,29 @@ public class RemotionRenderer implements RenderProvider {
         List<Path> plainFiles = new ArrayList<>();
         for (FastLane.Range range : ranges) {
             if (range.designed()) {
-                Path file = work.resolve(String.format("d_%06d.mp4", range.from()));
-                designedRanges.add(new int[] {range.from(), range.to()});
-                designedFiles.add(file);
+                Path file = cache.designed(edl, range, code);
+                if (!order.contains(file) && !Files.isRegularFile(file)) {
+                    designedRanges.add(new int[] {range.from(), range.to()});
+                    designedFiles.add(file);
+                }
                 order.add(file);
             } else {
                 for (FastLane.Piece piece : FastLane.pieces(edl, range)) {
-                    Path file = work.resolve(String.format("p_%06d.mp4", piece.from()));
-                    plain.add(piece);
-                    plainFiles.add(file);
+                    Path file = cache.plain(piece, width, height, fps);
+                    if (!order.contains(file) && !Files.isRegularFile(file)) {
+                        plain.add(piece);
+                        plainFiles.add(file);
+                    }
                     order.add(file);
                 }
             }
         }
+        int designed = designedRanges.stream().mapToInt(range -> range[1] - range[0]).sum();
+        int simple = plain.stream().mapToInt(FastLane.Piece::frames).sum();
+        // Work units: a designed frame costs ~6 plain ones; the final join (a copy) next to nothing.
+        double units = designed * 6.0 + simple + total * 0.02;
+        log.info("Fast lane: {} frames, {} to draw with Remotion and {} with FFmpeg, {} of {} pieces reused", total,
+                designed, simple, order.size() - designedFiles.size() - plainFiles.size(), order.size());
         Path designedFile = work.resolve("designed.mp4");
         Path designedLog = work.resolve("designed.log");
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(PIECE_THREADS);
@@ -232,7 +241,7 @@ public class RemotionRenderer implements RenderProvider {
                 FastLane.Piece piece = plain.get(i);
                 Path file = plainFiles.get(i);
                 futures.add(pool.submit(() -> {
-                    plainPiece(piece, runRoot, file, width, height, fps, work);
+                    written(file, part -> plainPiece(piece, runRoot, part, width, height, fps, work));
                     doneFrames.addAndGet(piece.frames());
                 }));
             }
@@ -255,11 +264,11 @@ public class RemotionRenderer implements RenderProvider {
                 int frames = designedRanges.get(i)[1] - designedRanges.get(i)[0];
                 Path file = designedFiles.get(i);
                 at += frames;
-                futures.add(pool.submit(() -> ffmpeg.ffmpeg(List.of("-y", "-loglevel", "error", "-i",
+                futures.add(pool.submit(() -> written(file, part -> ffmpeg.ffmpeg(List.of("-y", "-loglevel", "error", "-i",
                         designedFile.toString(), "-vf", "trim=start_frame=" + first + ":end_frame=" + (first + frames)
                                 + ",setpts=PTS-STARTPTS,scale=out_range=tv," + FILM_LOOK, "-frames:v",
                         String.valueOf(frames), "-an", "-r", String.valueOf(fps), "-c:v", "libx264", "-preset",
-                        "veryfast", "-crf", PIECE_CRF, "-bf", "0", file.toString()))));
+                        "veryfast", "-crf", PIECE_CRF, "-bf", "0", part.toString())))));
             }
             for (java.util.concurrent.Future<?> future : futures) {
                 future.get();
@@ -276,10 +285,22 @@ public class RemotionRenderer implements RenderProvider {
             reporter.shutdownNow();
             pool.shutdownNow();
         }
-        appendProgress(logFile, (designed * 6.0 + total - designed) / units);
+        appendProgress(logFile, (designed * 6.0 + simple) / units);
         join(edl, runRoot, order, work, outputMp4);
+        cache.finished(order);
         appendProgress(logFile, 1.0);
         log.info("Fast lane: {} frames rendered in {} s", total, (System.currentTimeMillis() - started) / 1000);
+    }
+
+    /** Under its final name only once it is complete: a render that stops halfway leaves no broken piece behind. */
+    private static void written(Path file, java.util.function.Consumer<Path> writer) {
+        Path part = file.resolveSibling(file.getFileName().toString().replace(".mp4", ".part.mp4"));
+        writer.accept(part);
+        try {
+            Files.move(part, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** One plain shot piece drawn by FFmpeg, exactly as long as its frame range. */

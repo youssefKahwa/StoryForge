@@ -4,12 +4,17 @@ import com.storyforge.orchestrator.api.NotFoundException;
 import com.storyforge.orchestrator.artifact.ArtifactStore;
 import com.storyforge.orchestrator.config.StoryForgeProperties;
 import com.storyforge.orchestrator.dto.CreateRunRequest;
+import com.storyforge.orchestrator.revision.PartChange;
 import com.storyforge.orchestrator.settings.Preferences;
 import com.storyforge.orchestrator.settings.PreferencesService;
 import com.storyforge.orchestrator.stage.Stage;
 import com.storyforge.orchestrator.topic.SeedTopic;
 import com.storyforge.orchestrator.topic.SeedTopicService;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.core.env.Environment;
@@ -176,6 +181,7 @@ public class RunService {
             throw new IllegalStateException("Run " + id + " is running; cancel it first");
         }
         artifacts.delete(id, stage.andLater());
+        deleteRunFile(id, PartChange.FILE);
         run.setState(stage.from());
         run.setStatus(RunStatus.QUEUED);
         run.setStatusReason("Re-run from " + stage.folder() + (fresh ? " (fresh)" : ""));
@@ -185,6 +191,47 @@ public class RunService {
         }
         run.setUpdatedAt(Instant.now());
         return run;
+    }
+
+    /**
+     * Queues new pictures for the shots of the run's {@link PartChange}. Everything up to the visual plan stays, and so
+     * do the other pictures and, unless an explainer with its own sounds is replaced, the sound.
+     */
+    @Transactional
+    public Run changePart(long id, boolean sound, String reason) {
+        Run run = get(id);
+        deleteRunFile(id, "assets/assets.json");
+        List<Stage> again = new ArrayList<>(Stage.ASSEMBLE.andLater());
+        if (sound) {
+            again.add(Stage.AUDIO_MIX);
+        }
+        artifacts.delete(id, again);
+        run.setState(Stage.ASSETS.from());
+        run.setStatus(RunStatus.QUEUED);
+        run.setStatusReason(truncate(reason));
+        run.setFinishedAt(null);
+        run.setUpdatedAt(Instant.now());
+        return run;
+    }
+
+    /** The run as far as it was when a saved version was made. */
+    @Transactional
+    public Run restore(long id, RunState state, RunStatus status, String reason, Instant finishedAt) {
+        Run run = get(id);
+        run.setState(state);
+        run.setStatus(status);
+        run.setStatusReason(reason);
+        run.setFinishedAt(finishedAt);
+        run.setUpdatedAt(Instant.now());
+        return run;
+    }
+
+    private void deleteRunFile(long id, String name) {
+        try {
+            Files.deleteIfExists(artifacts.forRun(id).root().resolve(name));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Transactional

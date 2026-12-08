@@ -93,6 +93,35 @@ public class SceneDirector {
     public record Made(SceneRef ref, Path poster) {
     }
 
+    /**
+     * A part of a finished video drawn another way.
+     *
+     * @param suffix   added to the new scenes' ids, so they never write over the ones the video already has
+     * @param keep     the scenes the rest of the video uses: id -> code
+     * @param onScreen what those show
+     * @param refused  what the owner did not want here
+     */
+    public record Again(String suffix, Map<String, String> keep, List<String> onScreen, List<String> refused,
+                        String note) {
+        static final Again NONE = new Again("", Map.of(), List.of(), List.of(), "");
+
+        /** For the prompt, after the scenes this call already drew. */
+        String lines() {
+            StringBuilder out = new StringBuilder();
+            if (!onScreen.isEmpty()) {
+                out.append("\nElsewhere in this video: ").append(String.join("; ", onScreen));
+            }
+            if (!refused.isEmpty()) {
+                out.append("\nThe owner did NOT like these here, draw something clearly different: ")
+                        .append(String.join("; ", refused));
+            }
+            if (note != null && !note.isBlank()) {
+                out.append("\nThe owner asks for this: ").append(note.strip());
+            }
+            return out.toString();
+        }
+    }
+
     public boolean enabled() {
         return renderer.getIfAvailable() != null;
     }
@@ -133,8 +162,14 @@ public class SceneDirector {
      * written at all) keep the usual path (AI pictures).
      */
     public Map<String, Made> direct(StageContext context, ShotList shots, Set<String> gapIds, String promptPrefix) {
+        return direct(context, shots, gapIds, promptPrefix, Again.NONE);
+    }
+
+    public Map<String, Made> direct(StageContext context, ShotList shots, Set<String> gapIds, String promptPrefix,
+                                    Again again) {
         RemotionRenderer remotion = renderer.getIfAvailable();
-        List<Gap> gaps = gaps(shots.shots(), gapIds);
+        List<Gap> gaps = gaps(shots.shots(), gapIds).stream()
+                .map(gap -> new Gap(gap.id() + again.suffix(), gap.sceneId(), gap.shots())).toList();
         if (remotion == null || gaps.isEmpty()) {
             return Map.of();
         }
@@ -149,7 +184,7 @@ public class SceneDirector {
                 vars.put("count", String.valueOf(batch.size()));
                 vars.put("gaps", batch.stream().map(gap -> describe(gap, shots.shots(), alignment, scenes, outline,
                         promptPrefix)).collect(Collectors.joining("\n\n")));
-                vars.put("made", made(drafts.values()));
+                vars.put("made", made(drafts.values()) + again.lines());
                 Set<String> ids = batch.stream().map(Gap::id).collect(Collectors.toSet());
                 try {
                     Answer answer = llm.json(context, Stage.ASSETS, "direct_scenes", vars, Answer.class);
@@ -167,7 +202,7 @@ public class SceneDirector {
             }
             Path dir = context.files().path(Stage.ASSETS, DIR);
             Files.createDirectories(dir);
-            Map<String, String> passed = check(context, remotion, dir, gaps, drafts, true);
+            Map<String, String> passed = check(context, remotion, dir, gaps, drafts, again.keep());
             Map<String, Made> out = new HashMap<>();
             int fallback = 0;
             for (Gap gap : gaps) {
@@ -195,7 +230,7 @@ public class SceneDirector {
      * the scenes that render (id -> code), which the final registry holds; it compiled as a set in the last check.
      */
     private Map<String, String> check(StageContext context, RemotionRenderer remotion, Path dir, List<Gap> gaps,
-                                      Map<String, Draft> drafts, boolean repair) throws IOException {
+                                      Map<String, Draft> drafts, Map<String, String> known) throws IOException {
         Map<String, Integer> frames = new HashMap<>();
         gaps.forEach(gap -> frames.put(gap.id(), (int) Math.max(1, Math.round(gap.seconds() * FPS))));
         Map<String, String> failed = new LinkedHashMap<>();
@@ -209,8 +244,8 @@ public class SceneDirector {
                 failed.put(gap.id(), String.join("; ", problems));
             }
         }
-        Map<String, String> passed = render(remotion, dir, candidates, frames, Map.of(), failed);
-        if (!failed.isEmpty() && repair) {
+        Map<String, String> passed = render(remotion, dir, candidates, frames, known, failed);
+        if (!failed.isEmpty()) {
             Map<String, String> fixed = repair(context, failed, drafts);
             Map<String, String> repaired = new LinkedHashMap<>();
             Map<String, String> stillFailed = new LinkedHashMap<>();
@@ -337,7 +372,7 @@ public class SceneDirector {
     }
 
     /** The registry render-svc bundles as `@scenes`: every working scene by id. */
-    static Path writeRegistry(Path dir, Map<String, String> scenes) throws IOException {
+    public static Path writeRegistry(Path dir, Map<String, String> scenes) throws IOException {
         StringBuilder out = new StringBuilder("// Written by StoryForge: the scenes Claude made for this run.\n");
         List<String> ids = new ArrayList<>(scenes.keySet());
         for (int i = 0; i < ids.size(); i++) {

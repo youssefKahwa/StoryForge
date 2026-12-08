@@ -81,7 +81,8 @@ const Shot = ({ shot, index, shots, assetBase, durationInFrames }) => {
       <AbsoluteFill style={style}>
         <PunchIn punch={shot.punch} shotStart={shot.start} fps={fps}>{content}</PunchIn>
       </AbsoluteFill>
-      <TransitionOverlay kind={kind} seed={index} />
+      {/* From the shot's own number: a change earlier in the video leaves this light leak as it was. */}
+      <TransitionOverlay kind={kind} seed={Number(String(shot.id).replace(/\D/g, '')) || index} />
     </AbsoluteFill>
   );
 };

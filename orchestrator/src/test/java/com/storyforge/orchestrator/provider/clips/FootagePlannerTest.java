@@ -59,6 +59,27 @@ class FootagePlannerTest {
     }
 
     @Test
+    void whatTheOwnerRefusedCannotComeBack() {
+        FootagePlanner planner = new FootagePlanner(library(), 2);
+        planner.refuse(java.util.Set.of(3, 4));
+        assertThat(place(planner, shot("s1", 0), picks(3, 4, 5)).moments()).containsExactly(5);
+        assertThat(planner.choose(shot("s2", 200), picks(3, 4))).isEmpty();
+        planner.refuse(java.util.Set.of(3));
+        assertThat(place(planner, shot("s2", 200), picks(3, 4)).moments()).containsExactly(4);
+    }
+
+    @Test
+    void footageOfAFinishedVideoIsFoundAgainInTheLibrary() {
+        // Moment 3 is A from 30 to 36 s; the second piece is of a video the library does not have any more.
+        var cuts = List.of(new com.storyforge.orchestrator.model.FootageCut("a", 31, 2.5),
+                new com.storyforge.orchestrator.model.FootageCut("gone", 31, 2.5));
+        assertThat(FilmClipFinder.onScreen(cuts, library())).singleElement().satisfies(part -> {
+            assertThat(part.segment().moment()).isEqualTo(3);
+            assertThat(part.from()).isEqualTo(31);
+        });
+    }
+
+    @Test
     void anUnusedLowerPickBeatsASecondUseOfTheFirst() {
         FootagePlanner planner = new FootagePlanner(library(), 2);
         place(planner, shot("s1", 0), picks(3));

@@ -26,9 +26,11 @@ import com.storyforge.orchestrator.provider.image.ImageProvider;
 import com.storyforge.orchestrator.provider.image.ImageRequest;
 import com.storyforge.orchestrator.provider.llm.LlmRouter;
 import com.storyforge.orchestrator.provider.render.RenderProvider;
+import com.storyforge.orchestrator.revision.PartChange;
 import com.storyforge.orchestrator.settings.Preferences;
 import com.storyforge.orchestrator.settings.PreferencesService;
 import com.storyforge.orchestrator.stage.Stage;
+import com.storyforge.orchestrator.stage.StageBlockedException;
 import com.storyforge.orchestrator.stage.StageContext;
 import com.storyforge.orchestrator.stage.StageWorker;
 import java.io.IOException;
@@ -224,6 +226,10 @@ public class PackageStage implements StageWorker {
     @Override
     public void execute(StageContext context) throws IOException {
         var files = context.files();
+        if (files.readRoot(PartChange.FILE, PartChange.class).isPresent()) {
+            // Title, thumbnails and Shorts are made once the owner keeps the changed part.
+            throw new StageBlockedException("The new part is ready. Watch it in the Revise tab, then press Keep or Go back");
+        }
         TopicBrief brief = files.read(Stage.SELECT, "topic_brief.json", TopicBrief.class);
         Edl edl = files.read(Stage.ASSEMBLE, "edl.json", Edl.class);
         // Chapters as they are in the final video (after the channel intro, if one was added).

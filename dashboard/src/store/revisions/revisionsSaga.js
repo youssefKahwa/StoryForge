@@ -3,13 +3,32 @@ import ApiRoutes from '../../api/ApiRoutes';
 import http from '../../api/http';
 import { withCallbacks } from '../sagaHelpers';
 import {
-  addRevision, applyRevisions, deleteRevision, fetchRevisions, fetchTimeline, setRevisions, setTimeline,
+  addRevision, applyRevisions, deleteRevision, fetchParts, fetchRevisions, fetchTimeline, partAction, setParts,
+  setRevisions, setTimeline,
 } from './revisionsSlice';
 
 function* loadRevisions(runId) {
   const items = yield call(http.get, ApiRoutes.revisions(runId));
   yield put(setRevisions({ runId, items }));
   return items;
+}
+
+function* loadParts(runId) {
+  const data = yield call(http.get, ApiRoutes.parts(runId));
+  yield put(setParts({ runId, data }));
+  return data;
+}
+
+function* handleFetchParts({ payload }) {
+  yield* withCallbacks(payload, call(loadParts, payload.runId));
+}
+
+function* handlePartAction({ payload }) {
+  yield* withCallbacks(payload, call(function* act() {
+    const run = yield call(http.post, ApiRoutes.partAction(payload.runId, payload.action), payload.body);
+    yield call(loadParts, payload.runId);
+    return run;
+  }));
 }
 
 function* handleFetchTimeline({ payload }) {
@@ -51,6 +70,8 @@ export default function* revisionsSaga() {
   yield all([
     takeLatest(fetchTimeline.type, handleFetchTimeline),
     takeLatest(fetchRevisions.type, handleFetchRevisions),
+    takeLatest(fetchParts.type, handleFetchParts),
+    takeEvery(partAction.type, handlePartAction),
     takeEvery(addRevision.type, handleAddRevision),
     takeEvery(deleteRevision.type, handleDeleteRevision),
     takeEvery(applyRevisions.type, handleApplyRevisions),

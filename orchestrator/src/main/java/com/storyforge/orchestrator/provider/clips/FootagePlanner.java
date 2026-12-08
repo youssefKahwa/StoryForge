@@ -88,6 +88,7 @@ final class FootagePlanner {
     /** How far into a moment earlier uses went, so a second use can show a later part of it. */
     private final Map<Integer, Double> consumed = new HashMap<>();
     private final Set<Integer> blocked = new HashSet<>();
+    private Set<Integer> refused = Set.of();
     private final Map<String, Set<Integer>> blockedForShot = new HashMap<>();
     private final List<Choice> placed = new ArrayList<>();
 
@@ -179,6 +180,11 @@ final class FootagePlanner {
             }
             blockFor(choice, part);
         }
+    }
+
+    /** The owner does not want these moments: nothing placed from now on shows them. */
+    void refuse(Set<Integer> moments) {
+        refused = Set.copyOf(moments);
     }
 
     private void blockFor(Choice choice, Part part) {
@@ -327,7 +333,7 @@ final class FootagePlanner {
 
     private boolean passes(Segment segment, Need need, int step) {
         int moment = segment.moment();
-        if (blocked.contains(moment) || blockedForShot.getOrDefault(need.id(), Set.of()).contains(moment)
+        if (blocked.contains(moment) || refused.contains(moment) || blockedForShot.getOrDefault(need.id(), Set.of()).contains(moment)
                 || !gate.allows(segment, need)) {
             return false;
         }

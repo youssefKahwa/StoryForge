@@ -6,6 +6,8 @@ import com.storyforge.orchestrator.stage.Stage;
 public enum RevisionKind {
     NARRATION(Stage.NARRATE),
     IMAGE(Stage.VISUAL_PLAN),
+    /** New pictures for an interval only (see {@link PartService}); never collected with the other notes. */
+    PART(Stage.ASSETS),
     MUSIC(Stage.AUDIO_MIX),
     PACKAGE(Stage.PACKAGE);
 
