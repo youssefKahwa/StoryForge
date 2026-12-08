@@ -2,8 +2,11 @@ package com.storyforge.orchestrator.provider.clips;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.storyforge.orchestrator.provider.media.MediaSvcClient.Trailer;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -23,6 +26,19 @@ class FilmClipFinderTest {
         Set<String> many = IntStream.range(0, FilmClipFinder.MAX_STORY_QUERIES_PER_WORK - 1).mapToObj(i -> "q" + i)
                 .collect(Collectors.toSet());
         assertThat(FilmClipFinder.storyQueries("Fight Club", searches, many)).hasSize(1);
+    }
+
+    @Test
+    void anUploadIsUsedOnlyOnceItWasSeenToCarryNoMark() {
+        List<Trailer> videos = List.of(upload("clean"), upload("marked"), upload("notLookedAt"),
+                upload(FootageIndex.FILM_PREFIX + "own"));
+
+        assertThat(FilmClipFinder.clean(videos, Map.of("clean", "", "marked", "www.BANDICAM.com")))
+                .extracting(Trailer::videoId).containsExactly("clean", FootageIndex.FILM_PREFIX + "own");
+    }
+
+    private static Trailer upload(String id) {
+        return new Trailer(Path.of(id + ".mp4"), id, "Fight Club scene", "channel", "url", 60);
     }
 
     @Test

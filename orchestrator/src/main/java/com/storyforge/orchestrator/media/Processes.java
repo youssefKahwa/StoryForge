@@ -13,7 +13,8 @@ import java.util.stream.Stream;
  */
 public final class Processes {
 
-    private static final long KILL_WAIT_SECONDS = 15;
+    /** Usually a moment; a laptop on battery needed more than 15 s (run 265). */
+    private static final long KILL_WAIT_SECONDS = 60;
 
     private Processes() {
     }

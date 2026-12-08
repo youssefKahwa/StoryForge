@@ -774,7 +774,8 @@ public class FilmClipFinder {
 
     /**
      * Without the uploads that carry a recorder's, an editor's or a channel's mark (run 233 showed "www.BANDICAM.com"
-     * over two shots). Every video is looked at once, as it would be on screen; the answer is kept in marks.json.
+     * over two shots). Every video is looked at once, as it would be on screen; the answer is kept in marks.json. A
+     * video that could not be looked at (run 265 lost its connection) is left out until it has been.
      */
     private List<MediaSvcClient.Trailer> unmarked(StageContext context, Work work, Path dir,
                                                   List<MediaSvcClient.Trailer> videos) throws IOException {
@@ -814,11 +815,17 @@ public class FilmClipFinder {
                 }
                 json.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), marks);
             } catch (RuntimeException e) {
-                log.warn("Run {}: {} video(s) not checked for marks: {}", context.run().id(), batch.size(),
+                log.warn("Run {}: {} video(s) left out, not checked for marks: {}", context.run().id(), batch.size(),
                         e.getMessage());
             }
         }
-        return videos.stream().filter(v -> marks.getOrDefault(v.videoId(), "").isBlank()).toList();
+        return clean(videos, marks);
+    }
+
+    /** The owner's own copies, and the uploads that were looked at and carry no mark (an empty answer). */
+    static List<MediaSvcClient.Trailer> clean(List<MediaSvcClient.Trailer> videos, Map<String, String> marks) {
+        return videos.stream().filter(v -> v.videoId().startsWith(FootageIndex.FILM_PREFIX)
+                || "".equals(marks.get(v.videoId()))).toList();
     }
 
     private List<MediaSvcClient.Trailer> known(Path index) throws IOException {
