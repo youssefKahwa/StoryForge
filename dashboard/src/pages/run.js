@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Link } from 'gatsby';
+import { Link, navigate } from 'gatsby';
 import {
   Alert, App, Button, Checkbox, Col, Dropdown, Empty, List, Modal, Row, Select, Space, Spin, Statistic, Tabs, Tag,
   Typography,
@@ -21,6 +21,7 @@ import StatusBadge from '../components/StatusBadge';
 import usePolling from '../hooks/usePolling';
 import useNotify from '../hooks/useNotify';
 import useRunFile from '../hooks/useRunFile';
+import useVideoActions from '../hooks/useVideoActions';
 import {
   cancelRun, fetchRun, rerunStage, resumeRun, selectRunDetail, vetoRun,
 } from '../store/runs/runsSlice';
@@ -78,6 +79,7 @@ const RunPage = ({ location }) => {
   const dispatch = useDispatch();
   const notify = useNotify();
   const { modal } = App.useApp();
+  const { items: videoItems } = useVideoActions();
   const id = Number(new URLSearchParams(location.search).get('id'));
   const stored = useSelector(selectRunDetail);
   const detail = stored && stored.run.id === id ? stored : null;
@@ -130,6 +132,8 @@ const RunPage = ({ location }) => {
     items: [
       { key: 'rerun', icon: <RedoOutlined />, label: intl.formatMessage({ id: 'run.rerunMenu' }), disabled: run.status === 'RUNNING' },
       ...(videoUrl ? [{ key: 'download', icon: <DownloadOutlined />, label: <a href={videoUrl} download><FormattedMessage id="kit.downloadVideo" /></a> }] : []),
+      { type: 'divider', key: 'place' },
+      ...videoItems(run, { onDeleted: () => navigate('/') }),
     ],
     onClick: ({ key }) => { if (key === 'rerun') setRerunOpen(true); },
   };
@@ -165,6 +169,7 @@ const RunPage = ({ location }) => {
           <div className="sf-chips">
             <StatusBadge status={run.status} inline />
             <span className="sf-chip">{`#${run.id}`}</span>
+            {run.shelf && <span className="sf-chip"><FormattedMessage id={`shelf.${run.shelf}`} /></span>}
             <span className="sf-chip">{minutes(run.targetSeconds)}</span>
             <span className="sf-chip">{intl.formatMessage({ id: `format.${run.format}` })}</span>
             <span className="sf-chip">{relativeTime(run.createdAt)}</span>

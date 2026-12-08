@@ -7,6 +7,9 @@ export const cancelRun = createAction('runs/cancel');
 export const resumeRun = createAction('runs/resume');
 export const rerunStage = createAction('runs/rerunStage');
 export const vetoRun = createAction('runs/veto');
+/** shelf: TO_PUBLISH, PUBLISHED or null (back in the studio). */
+export const shelveRuns = createAction('runs/shelve');
+export const deleteRuns = createAction('runs/delete');
 
 const runsSlice = createSlice({
   name: 'runs',
@@ -14,6 +17,8 @@ const runsSlice = createSlice({
   reducers: {
     setRuns: (state, { payload }) => {
       state.list = payload;
+      const open = state.detail && payload.find((run) => run.id === state.detail.run.id);
+      if (open) state.detail.run.shelf = open.shelf;
     },
     setRunDetail: (state, { payload }) => {
       state.detail = payload;

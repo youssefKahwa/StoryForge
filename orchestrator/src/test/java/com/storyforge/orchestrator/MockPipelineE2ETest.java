@@ -87,6 +87,9 @@ class MockPipelineE2ETest {
     private RevisionService revisions;
 
     @Autowired
+    private com.storyforge.orchestrator.run.RunLibrary library;
+
+    @Autowired
     private QuickStartService quickStart;
 
     @BeforeAll
@@ -259,6 +262,40 @@ class MockPipelineE2ETest {
         assertThat(overrides.sceneMusic()).containsEntry("02", "none");
         assertThat(overrides.packageNotes()).containsExactly("[title] mention the lighthouse in the title");
         assertThat(executions.forRun(id).stream().filter(e -> e.getStage() == Stage.SCRIPT)).hasSize(1);
+    }
+
+    @Test
+    void aVideoIsPutAwayAndDeletedWithItsFilesAndNothingElse() throws IOException {
+        long kept = runFresh("Library kept");
+        long id = runFresh("Library gone");
+        library.shelve(List.of(kept, id), com.storyforge.orchestrator.run.RunShelf.TO_PUBLISH);
+        assertThat(runs.get(kept).getShelf()).isEqualTo(com.storyforge.orchestrator.run.RunShelf.TO_PUBLISH);
+        library.shelve(List.of(kept), null);
+        assertThat(runs.get(kept).getShelf()).isNull();
+
+        java.nio.file.Path dir = artifacts.forRun(id).root();
+        java.nio.file.Path export = java.nio.file.Path.of(artifacts.forRun(id).read(Stage.PUBLISH, "kit.json",
+                com.storyforge.orchestrator.model.PublishKit.class).exportDir());
+        java.nio.file.Path keptExport = java.nio.file.Path.of(artifacts.forRun(kept).read(Stage.PUBLISH, "kit.json",
+                com.storyforge.orchestrator.model.PublishKit.class).exportDir());
+        assertThat(dir).isDirectory();
+        assertThat(export).isDirectory();
+        library.delete(id);
+        assertThat(dir).doesNotExist();
+        assertThat(dir.resolveSibling("deleted_" + id)).doesNotExist();
+        // Two videos with the same title on one day share the folder: it stays as long as one of them is there.
+        assertThat(Files.exists(export)).isEqualTo(export.equals(keptExport));
+        assertThatThrownBy(() -> runs.get(id)).isInstanceOf(com.storyforge.orchestrator.api.NotFoundException.class);
+        assertThat(artifacts.forRun(kept).root()).isDirectory();
+        assertThat(keptExport).isDirectory();
+
+        runs.rerunFrom(kept, Stage.PACKAGE, false);
+        assertThatThrownBy(() -> library.delete(kept)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("still being made");
+        assertThat(artifacts.forRun(kept).root()).isDirectory();
+        runs.cancel(kept);
+        library.delete(kept);
+        assertThat(keptExport).doesNotExist();
     }
 
     @Test

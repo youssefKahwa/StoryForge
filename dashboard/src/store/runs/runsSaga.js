@@ -5,6 +5,7 @@ import { withCallbacks } from '../sagaHelpers';
 import {
   cancelRun,
   createRun,
+  deleteRuns,
   fetchRun,
   fetchRuns,
   rerunStage,
@@ -13,6 +14,7 @@ import {
   setRunDetail,
   setRuns,
   setRunsLoading,
+  shelveRuns,
 } from './runsSlice';
 
 function* loadRuns() {
@@ -69,6 +71,22 @@ function* handleVetoRun({ payload }) {
   yield* runCommand(payload, ApiRoutes.vetoRun(payload.id));
 }
 
+function* handleShelveRuns({ payload }) {
+  yield* withCallbacks(payload, call(function* shelve() {
+    const runs = yield call(http.post, ApiRoutes.shelveRuns(), { ids: payload.ids, shelf: payload.shelf });
+    yield put(setRuns(runs));
+    return runs;
+  }));
+}
+
+function* handleDeleteRuns({ payload }) {
+  yield* withCallbacks(payload, call(function* remove() {
+    const result = yield call(http.post, ApiRoutes.deleteRuns(), { ids: payload.ids });
+    yield call(loadRuns);
+    return result;
+  }));
+}
+
 export default function* runsSaga() {
   yield all([
     takeLatest(fetchRuns.type, handleFetchRuns),
@@ -78,5 +96,7 @@ export default function* runsSaga() {
     takeEvery(resumeRun.type, handleResumeRun),
     takeEvery(rerunStage.type, handleRerunStage),
     takeEvery(vetoRun.type, handleVetoRun),
+    takeEvery(shelveRuns.type, handleShelveRuns),
+    takeEvery(deleteRuns.type, handleDeleteRuns),
   ]);
 }

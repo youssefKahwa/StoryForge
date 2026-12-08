@@ -87,6 +87,11 @@ public class RunWorker {
         }
     }
 
+    /** True until the last step of this run has really ended, also after a cancel. */
+    public boolean worksOn(long runId) {
+        return Long.valueOf(runId).equals(currentRun);
+    }
+
     public boolean isBusy() {
         return busy.get();
     }

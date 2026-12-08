@@ -8,6 +8,8 @@ const ApiRoutes = {
 
   runs: () => `${API_BASE}/api/runs`,
   run: (id) => `${API_BASE}/api/runs/${id}`,
+  shelveRuns: () => `${API_BASE}/api/runs/shelf`,
+  deleteRuns: () => `${API_BASE}/api/runs/delete`,
   cancelRun: (id) => `${API_BASE}/api/runs/${id}/cancel`,
   resumeRun: (id) => `${API_BASE}/api/runs/${id}/resume`,
   rerunStage: (id, stage, fresh) => `${API_BASE}/api/runs/${id}/stages/${stage}/rerun?fresh=${fresh}`,

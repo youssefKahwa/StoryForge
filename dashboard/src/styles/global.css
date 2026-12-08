@@ -284,6 +284,29 @@ body {
   gap: 18px;
 }
 
+.sf-video-cell { position: relative; min-width: 0; }
+.sf-video-cell .sf-video-card { height: 100%; }
+.sf-video-cell.selected .sf-video-card { border-color: var(--sf-accent); box-shadow: 0 0 0 1px var(--sf-accent); }
+.sf-video-menu.ant-btn, .sf-video-check { position: absolute; top: 10px; right: 10px; z-index: 2; }
+.sf-video-check { padding: 4px 6px; border-radius: 8px; background: var(--sf-card); }
+
+.sf-select-bar {
+  position: sticky;
+  top: 76px;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--sf-border-strong);
+  border-radius: 14px;
+  background: var(--sf-card);
+}
+
+.sf-select-space { flex: 1; }
+
 .sf-video-card {
   display: block;
   overflow: hidden;

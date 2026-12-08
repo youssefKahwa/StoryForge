@@ -54,6 +54,10 @@ public class Run {
     @Column(name = "target_seconds", nullable = false)
     private int targetSeconds;
 
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    private RunShelf shelf;
+
     @Column(name = "requested_seconds")
     private Integer requestedSeconds;
 
@@ -218,6 +222,14 @@ public class Run {
 
     public void setStartedAt(Instant startedAt) {
         this.startedAt = startedAt;
+    }
+
+    public RunShelf getShelf() {
+        return shelf;
+    }
+
+    public void setShelf(RunShelf shelf) {
+        this.shelf = shelf;
     }
 
     public Instant getFinishedAt() {

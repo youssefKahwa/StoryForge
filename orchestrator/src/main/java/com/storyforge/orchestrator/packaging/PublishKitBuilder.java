@@ -20,6 +20,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -104,6 +105,16 @@ public class PublishKitBuilder {
                     }
                 });
         files.writeRoot(EXPORT_REF, new ExportRef(current.toString()));
+    }
+
+    /**
+     * The folder in exports/ that belongs to this run. The run keeps its own note of it, because the kit is gone once
+     * the video was sent back to an earlier step.
+     */
+    public static Optional<Path> exportOf(RunFiles files) {
+        return files.readRoot(EXPORT_REF, ExportRef.class).map(ExportRef::dir)
+                .or(() -> files.readRoot("publish/kit.json", PublishKit.class).map(PublishKit::exportDir))
+                .filter(dir -> !dir.isBlank()).map(dir -> Path.of(dir).toAbsolutePath().normalize());
     }
 
     record ExportRef(String dir) {

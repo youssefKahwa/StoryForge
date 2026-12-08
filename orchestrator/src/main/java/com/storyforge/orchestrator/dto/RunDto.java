@@ -2,6 +2,7 @@ package com.storyforge.orchestrator.dto;
 
 import com.storyforge.orchestrator.format.VideoFormat;
 import com.storyforge.orchestrator.run.Run;
+import com.storyforge.orchestrator.run.RunShelf;
 import com.storyforge.orchestrator.run.RunState;
 import com.storyforge.orchestrator.run.RunStatus;
 import com.storyforge.orchestrator.stage.Stage;
@@ -25,6 +26,7 @@ public record RunDto(
         Long inspirationId,
         String angle,
         String voice,
+        RunShelf shelf,
         Instant createdAt,
         Instant updatedAt,
         Instant startedAt,
@@ -37,7 +39,7 @@ public record RunDto(
                 .toList();
         return new RunDto(run.getId(), run.getSeedTopicId(), run.getTopicTitle(), run.getFormat(), run.getLanguage(),
                 run.getProfile(), run.getState(), run.getStatus(), run.getStatusReason(), run.getTargetSeconds(),
-                run.getInspirationId(), run.getAngle(), run.getVoice(), run.getCreatedAt(), run.getUpdatedAt(),
+                run.getInspirationId(), run.getAngle(), run.getVoice(), run.getShelf(), run.getCreatedAt(), run.getUpdatedAt(),
                 run.getStartedAt(), run.getFinishedAt(), chips);
     }
 

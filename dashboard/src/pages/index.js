@@ -3,9 +3,12 @@ import React, {
 } from 'react';
 import { Link, navigate } from 'gatsby';
 import {
-  App, Button, Segmented, Space, Table, Typography,
+  App, Button, Dropdown, Segmented, Space, Table, Typography,
 } from 'antd';
-import { AppstoreOutlined, BarsOutlined, StopOutlined } from '@ant-design/icons';
+import {
+  AppstoreOutlined, BarsOutlined, CheckSquareOutlined, ClockCircleOutlined, DeleteOutlined, MoreOutlined, RollbackOutlined,
+  StopOutlined, YoutubeOutlined,
+} from '@ant-design/icons';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { useDispatch, useSelector } from 'react-redux';
 import AppLayout from '../components/AppLayout';
@@ -17,6 +20,7 @@ import VideoCard from '../components/VideoCard';
 import { RunProgressCell, useRunProgress } from '../components/RunProgress';
 import usePolling from '../hooks/usePolling';
 import useNotify from '../hooks/useNotify';
+import useVideoActions from '../hooks/useVideoActions';
 import { cancelRun, fetchRuns, selectRuns } from '../store/runs/runsSlice';
 import { greeting, minutes, relativeTime } from '../utils/time';
 
@@ -24,11 +28,14 @@ const ACTIVE = ['QUEUED', 'RUNNING'];
 const ATTENTION = ['BLOCKED', 'FAILED'];
 const VIEW_KEY = 'storyforge.view';
 
+/** Videos put away for YouTube leave the studio's lists and have their own. */
 const FILTERS = {
-  all: () => true,
-  making: (run) => ACTIVE.includes(run.status),
-  ready: (run) => run.status === 'COMPLETED',
-  attention: (run) => ATTENTION.includes(run.status),
+  all: (run) => !run.shelf,
+  making: (run) => !run.shelf && ACTIVE.includes(run.status),
+  ready: (run) => !run.shelf && run.status === 'COMPLETED',
+  attention: (run) => !run.shelf && ATTENTION.includes(run.status),
+  toPublish: (run) => run.shelf === 'TO_PUBLISH',
+  published: (run) => run.shelf === 'PUBLISHED',
 };
 
 /** One video being made: big ring, the step in plain words, time left, cancel. */
@@ -81,6 +88,8 @@ const StudioPage = ({ location }) => {
   const runs = useSelector(selectRuns);
   const [filter, setFilter] = useState('all');
   const [view, setView] = useState('grid');
+  const [chosen, setChosen] = useState(null); // ids while choosing several, null otherwise
+  const { move, remove, items } = useVideoActions();
   useEffect(() => setView(readView()), []);
   const refresh = useCallback(() => dispatch(fetchRuns()), [dispatch]);
   usePolling(refresh, 3000, runs.some((run) => ACTIVE.includes(run.status)));
@@ -88,6 +97,13 @@ const StudioPage = ({ location }) => {
   const live = runs.filter((run) => ACTIVE.includes(run.status));
   const shown = useMemo(() => runs.filter(FILTERS[filter]), [runs, filter]);
   const count = (key) => runs.filter(FILTERS[key]).length;
+  const selection = chosen ? shown.filter((run) => chosen.includes(run.id)) : [];
+  const toggle = (run) => setChosen((ids) => (ids.includes(run.id) ? ids.filter((x) => x !== run.id) : [...ids, run.id]));
+  const done = () => setChosen(null);
+  const changeFilter = (value) => {
+    setFilter(value);
+    setChosen((ids) => (ids ? [] : null));
+  };
   const changeView = (value) => {
     setView(value);
     try {
@@ -119,6 +135,16 @@ const StudioPage = ({ location }) => {
     {
       title: intl.formatMessage({ id: 'runs.col.created' }), dataIndex: 'createdAt', width: 150, render: relativeTime,
     },
+    {
+      key: 'menu',
+      width: 56,
+      fixed: 'right',
+      render: (_, run) => (
+        <Dropdown menu={{ items: items(run) }} trigger={['click']} placement="bottomRight">
+          <Button type="text" icon={<MoreOutlined />} aria-label={intl.formatMessage({ id: 'run.more' })} />
+        </Dropdown>
+      ),
+    },
   ];
 
   return (
@@ -137,7 +163,7 @@ const StudioPage = ({ location }) => {
         <Space wrap className="sf-scroll-x">
           <Segmented
             value={filter}
-            onChange={setFilter}
+            onChange={changeFilter}
             options={Object.keys(FILTERS).map((key) => ({
               value: key, label: `${intl.formatMessage({ id: `studio.filter.${key}` })} · ${count(key)}`,
             }))}
@@ -147,8 +173,41 @@ const StudioPage = ({ location }) => {
             onChange={changeView}
             options={[{ value: 'grid', icon: <AppstoreOutlined /> }, { value: 'table', icon: <BarsOutlined /> }]}
           />
+          {runs.length > 0 && !chosen && (
+            <Button icon={<CheckSquareOutlined />} onClick={() => setChosen([])}><FormattedMessage id="select.start" /></Button>
+          )}
         </Space>
       </div>
+
+      {chosen && (
+        <div className="sf-select-bar">
+          <strong><FormattedMessage id="select.count" values={{ count: selection.length }} /></strong>
+          <Button size="small" onClick={() => setChosen(selection.length === shown.length ? [] : shown.map((run) => run.id))}>
+            <FormattedMessage id={shown.length && selection.length === shown.length ? 'select.none' : 'select.all'} />
+          </Button>
+          <span className="sf-select-space" />
+          {filter !== 'toPublish' && (
+            <Button icon={<ClockCircleOutlined />} disabled={!selection.length} onClick={() => move(selection, 'TO_PUBLISH', done)}>
+              <FormattedMessage id="studio.filter.toPublish" />
+            </Button>
+          )}
+          {filter !== 'published' && (
+            <Button icon={<YoutubeOutlined />} disabled={!selection.length} onClick={() => move(selection, 'PUBLISHED', done)}>
+              <FormattedMessage id="studio.filter.published" />
+            </Button>
+          )}
+          {['toPublish', 'published'].includes(filter) && (
+            <Button icon={<RollbackOutlined />} disabled={!selection.length} onClick={() => move(selection, null, done)}>
+              <FormattedMessage id="shelf.move.STUDIO" />
+            </Button>
+          )}
+          <Button danger icon={<DeleteOutlined />} disabled={!selection.length || selection.some((run) => ACTIVE.includes(run.status))}
+            onClick={() => remove(selection, done)}>
+            <FormattedMessage id="delete.ok" />
+          </Button>
+          <Button type="text" onClick={done}><FormattedMessage id="select.stop" /></Button>
+        </div>
+      )}
 
       {runs.length === 0 ? (
         <EmptyState
@@ -156,15 +215,24 @@ const StudioPage = ({ location }) => {
           text={intl.formatMessage({ id: 'studio.empty.text' })}
           action={<Button type="primary" onClick={() => navigate('/new')}><FormattedMessage id="nav.new" /></Button>}
         />
+      ) : shown.length === 0 ? (
+        <EmptyState
+          title={intl.formatMessage({ id: 'studio.none.title' })}
+          text={intl.formatMessage({ id: ['toPublish', 'published'].includes(filter) ? 'studio.none.shelf' : 'studio.none.text' })}
+        />
       ) : view === 'grid' ? (
         <div className="sf-grid">
-          {shown.map((run) => <VideoCard key={run.id} run={run} />)}
+          {shown.map((run) => (
+            <VideoCard key={run.id} run={run} selected={Boolean(chosen && chosen.includes(run.id))} onSelect={chosen ? toggle : undefined} />
+          ))}
         </div>
       ) : (
         <Table
           rowKey="id"
           columns={columns}
           dataSource={shown}
+          scroll={{ x: 'max-content' }}
+          rowSelection={chosen ? { selectedRowKeys: chosen, onChange: setChosen } : undefined}
           pagination={{ pageSize: 20, hideOnSinglePage: true }}
           onRow={(run) => ({ onDoubleClick: () => navigate(`/run?id=${run.id}`) })}
         />
