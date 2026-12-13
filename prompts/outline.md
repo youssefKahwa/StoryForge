@@ -16,6 +16,10 @@ Runtime: YOU choose it, between {{min_seconds}} and {{max_seconds}} seconds ({{m
 minutes), at {{words_per_minute}} spoken words per minute. A film with a rich plot and a twist earns the longer end; a
 thin story stays at the minimum. Never padded, never a rushed summary: fewer film scenes told fully beat all of them
 listed.
+A SHORT VIDEO (under 5 minutes) still tells the WHOLE story, from the intro to the conclusion: only the main thread
+(the main person, the mystery, the turns that lead to the end), side people and side scenes left out. Then 4 to 6
+beats, 2 or 3 plants, an intro of 12 to 15 seconds and a conclusion of 20 to 30 seconds; the numbers below are for
+longer videos.
 Beat sheet (id, purpose, share of runtime): {{beats}}
 Story of the work (what happens, in order): {{story}}
 Dossier digest: {{dossier}}
@@ -95,7 +99,8 @@ One beat per 45 to 90 seconds. "loop" is the open question or danger the film sc
 "turn" is what makes the characters move on ("So...", "But..."). "question" is what the viewer now wonders.
 "points" holds at most 3 items the beat must not forget (a line of dialogue to act out, a fact with its claim id).
 "hooks": 3 versions of the intro, each at most 50 words, said to a viewer who knows nothing: the situation, what is wrong
-with it, the film's name, watch closely, let's go in. "chosenHook" is the strongest (0-2).
+with it, the film's name, watch closely, let's go in. Each ends on the question the ending answers, so the viewer wants
+to see the end; never the answer or a hint of the twist, never "everyone remembers". "chosenHook" is the strongest (0-2).
 "totalSeconds" is the runtime you chose; the beats' targetSeconds add up to it.
 Chapter titles are 3-5 word names of the film scene ("The Boat With No Captain", "The Warm Lamp"), never "Part 2",
 never the twist, never a comment on a character. The first beat has one, and most beats do (YouTube shows chapters only

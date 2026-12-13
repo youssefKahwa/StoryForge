@@ -29,7 +29,8 @@ Calibration, use the whole scale:
 - clarity: 8+ only if somebody who knows nothing always knows who is speaking, who that is in the story, where we are and
   what the main person wants. One person named without being introduced caps it at 7.
 - hook (the intro, 15 to 20 seconds): 8+ only if ALL of these hold: somebody who has never heard of the film understands
-  who is in what situation and what is wrong with it; it opens a question without answering it; it names the film; it tells the viewer to watch closely; it
+  who is in what situation and what is wrong with it; it ends on the question the ending answers, so they want to stay
+  to the end, without answering it or hinting at the twist; it names the film; it tells the viewer to watch closely; it
   is at most 55 words; and the next scene is the film's first scene, with a person doing something. "Everyone remembers", "most people missed", a question about
   the viewer's life, "imagine you", a theme, the film's history or a channel intro is 6 at best. Giving away the twist or
   the ending is a major flag and caps hook at 5.
@@ -72,8 +73,15 @@ Hunt for these and flag each one with the scene id (quote the line):
 - A borrowed or sarcastic joke: a joke from the inspiration videos, a joke about the viewer or the audience, or a
   sarcasm bit ("Of course it would. Obviously."). Major. A dry reaction to something absurd a character does is fine.
 - Talking about the film instead of telling it, anywhere BEFORE the conclusion: a life lesson, a theme, an opinion on a character, a comparison with
-  modern life or with the viewer's life. Major: the words go to what the characters do and say. One sentence about
-  something visible on screen (how a shot is built, a colour) is fine, at most once every few chapters.
+  modern life or with the viewer's life. Major: the words go to what the characters do and say. Camera talk (how a
+  shot is framed or built, the editing, the lighting choices) is a detour too: minor, the fix is to cut it.
+- The narrator says as a fact what a character only believes, and the twist later shows it false ("his wife died in a
+  fire" when that fire is his invented story). Major: before the reveal, it is theirs ("Teddy says she died in a fire").
+- An invented detail: an event, a past crime, a wound, a backstory or a line that is not in the story summary, the
+  outline or the claims. Critical when it changes the plot, else major; the fix is to cut it.
+- A fan theory or a pattern found by viewers told as the film's rule ("the scenes with water are real"). Major, cut it.
+- A person who acts again later, or who is only told about in someone's story, mentioned as "a doctor", "a man he
+  once knew": major, the fix gives the name and the role in the same sentence.
 - A quiet scene: more than 20 seconds where nobody says, asks or answers anything, when the film scene is a
   conversation. Major.
 - Reporting instead of living: a scene told from a distance in the past tense ("He had met Tyler on a plane, who

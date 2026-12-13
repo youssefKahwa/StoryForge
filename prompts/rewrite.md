@@ -32,7 +32,8 @@ How to revise:
   sentences (who they are, what they want, what weighs on them), the others with their role. Only what is known at that
   moment of the film. Vary the wording, "Meet ..." once or twice at most.
 - If the hook scored below 8, rewrite the intro in at most 55 words for someone who knows nothing: who is in what
-  situation and what is wrong with it (never the answer), the film's name, watch closely because the details matter, let's go in. The next scene is the film's
+  situation and what is wrong with it (never the answer), the film's name, watch closely because the details matter, let's go in,
+  ending on the question the ending answers so they stay to find out (never a hint of the twist). The next scene is the film's
   first scene.
 - Anything that gives away the twist or the ending before the outline's payoff beat comes out. Pointing at a visible
   detail stays ("keep that in your head, we'll need it"); the reason why it matters comes out and moves after the reveal.
