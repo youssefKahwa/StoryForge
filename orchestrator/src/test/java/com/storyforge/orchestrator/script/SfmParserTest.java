@@ -82,6 +82,22 @@ class SfmParserTest {
     }
 
     @Test
+    void aLineFilledInWithNothingIsNotThere() {
+        for (String nothing : List.of("none", "no line", "None.", "-", "\"no line\"", "(none)", "n/a")) {
+            Scene scene = SfmParser.parse("## SCENE 01 | beat: meet\nHe waits.\n@onscreen: " + nothing + "\n@claims: " + nothing
+                    + "\n@film: " + nothing + "\n").get(0);
+
+            assertThat(scene.onscreen()).as(nothing).isNull();
+            assertThat(scene.claims()).as(nothing).isEmpty();
+            assertThat(scene.film()).as(nothing).isNull();
+            assertThat(scene.warnings()).as(nothing).isEmpty();
+        }
+        Scene real = SfmParser.parse("## SCENE 01 | beat: meet\nHe waits.\n@onscreen: None of this is real\n@claims: c1\n").get(0);
+        assertThat(real.onscreen()).isEqualTo("None of this is real");
+        assertThat(real.claims()).containsExactly("c1");
+    }
+
+    @Test
     void theNarratorStopsForAMomentOfTheFilm() {
         String scene = "## SCENE 01 | beat: scene_1\n[SILENCE_AFTER: 300ms]\nAnd this time, he answers.\n";
         Scene heard = SfmParser.parse(scene + "@film: \"the host says his name, quietly\", 4.5s\n").get(0);

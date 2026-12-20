@@ -90,9 +90,12 @@ storyforge:
       models:
         fast: haiku
         high: sonnet
+        # outline, script and rewrite: two to four calls a video, and what the whole video hangs on
+        writer: opus
       efforts:
         fast: low
         high: medium
+        writer: medium
       stage-tools:
         research: WebSearch,WebFetch
         assets: Read

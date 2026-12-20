@@ -23,6 +23,8 @@ public final class SfmParser {
     private static final Pattern SFX = Pattern.compile("^([^@]+?)(?:\\s*@\\s*\"?([^\"]*)\"?)?$");
     /** *word* = a hit: the word the voice and the edit land on. */
     private static final Pattern HIT = Pattern.compile("\\*([^*]+)\\*");
+    private static final Pattern NOTHING = Pattern.compile("[\"'(\\[]*(?:|-+|–|—|none|no line|nothing|empty|null|n/a)[\"')\\].]*",
+            Pattern.CASE_INSENSITIVE);
     /** "@film: the light hits the road, 4s" */
     private static final Pattern FILM = Pattern.compile("^(.+?)(?:,\\s*(\\d+(?:\\.\\d+)?)\\s*s(?:ec(?:onds)?)?)?$",
             Pattern.CASE_INSENSITIVE);
@@ -216,6 +218,10 @@ public final class SfmParser {
         }
 
         void directive(String name, String value) {
+            // A writer fills in a line that should have been left out: run 1 of the new format would have shown "no line".
+            if (NOTHING.matcher(value).matches()) {
+                return;
+            }
             switch (name) {
                 case "visual" -> visuals.add(value);
                 case "sfx" -> {

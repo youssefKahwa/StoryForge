@@ -44,6 +44,7 @@ Hunt for these and flag each one with the scene id (quote the line):
 - Pointing: "remember this", "watch closely", "look at his hands", "this will matter", "you'll see why", or any hint that
   a detail means something before the "answer" beat. Major, the fix is to cut the line.
 - Spoiler: the twist or the ending named or hinted before the beat where the film gives it away. Major.
+- The viewer is told a secret the main person doesn't know yet, before the outline's "twistIn" beat. Major.
 - The opening names the film or its story, or explains the question to death, or is a lecture on a thinker. Major.
 - Explaining feelings or meaning that the scene already showed ("he is devastated", "this shows that..."). Major when it
   repeats, else minor. The idea may come back in one or two sentences two or three times; more than that is a lesson.
