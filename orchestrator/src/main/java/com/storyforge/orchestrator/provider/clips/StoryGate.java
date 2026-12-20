@@ -93,6 +93,11 @@ final class StoryGate {
     }
 
     static StoryGate of(Cast cast, List<Segment> segments, Alignment alignment, double payoffAt) {
+        return of(cast, segments, alignment, payoffAt, 0);
+    }
+
+    /** @param meetAt when the viewer meets the main person: the question before it is talked over without them */
+    static StoryGate of(Cast cast, List<Segment> segments, Alignment alignment, double payoffAt, double meetAt) {
         Map<Integer, Integer> momentOf = new HashMap<>();
         segments.forEach(s -> momentOf.put(s.tile(), s.moment()));
         Map<Integer, Double> opens = new HashMap<>();
@@ -106,7 +111,8 @@ final class StoryGate {
         List<Spoken> spoken = spoken(alignment);
         for (Person person : people) {
             if (person == lead) {
-                said.add(person.name() + " (lead) from the start");
+                close(opens, momentOf, person.tiles(), meetAt);
+                said.add(person.name() + " (lead) from " + (meetAt > 0 ? clock(meetAt) : "the start"));
                 continue;
             }
             OptionalDouble entry = entry(person, spoken);
@@ -180,6 +186,14 @@ final class StoryGate {
         String id = scenes.get(index).id();
         return alignment.scenes().stream().filter(s -> s.sceneId().equals(id)).mapToDouble(Alignment.SceneSpan::start)
                 .findFirst().orElse(alignment.durationSec());
+    }
+
+    /** The end of the opening question; 0 for a video without one. */
+    static double meetAt(List<Scene> scenes, Alignment alignment) {
+        Set<String> opening = scenes.stream().filter(s -> Outline.QUESTION.equals(s.beat())).map(Scene::id)
+                .collect(Collectors.toSet());
+        return alignment.scenes().stream().filter(s -> opening.contains(s.sceneId()))
+                .mapToDouble(Alignment.SceneSpan::end).max().orElse(0);
     }
 
     boolean allows(Segment segment, Need need) {

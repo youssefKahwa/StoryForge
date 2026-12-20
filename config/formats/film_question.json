@@ -20,6 +20,7 @@
     "negativePrompt": "text, letters, speech bubbles, watermark, logo, colour, grey wash, photorealistic, recognisable faces of real people, deformed hands",
     "palette": ["#000000", "#F0F0F0", "#100080", "#70C0E0"],
     "fonts": ["Bebas Neue", "Inter"],
-    "realistic": false
+    "realistic": false,
+    "ink": true
   }
 }

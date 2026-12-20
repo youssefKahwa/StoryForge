@@ -157,7 +157,7 @@ export const Root = () => (
       height={1080}
       fps={30}
       durationInFrames={150}
-      defaultProps={{ kind: 'intro', variant: 'logo_reveal', logo: '', mouthPattern: '', mouth: [0], hostClip: '', durationInFrames: 150 }}
+      defaultProps={{ kind: 'intro', logo: '', durationInFrames: 72 }}
       calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, props.durationInFrames) })}
     />
     <Composition

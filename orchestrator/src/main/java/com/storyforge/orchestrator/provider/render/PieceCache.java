@@ -98,12 +98,6 @@ final class PieceCache {
         }
         shown.put("pictures", pictures);
         List<Object> over = new ArrayList<>();
-        for (int i = 1; edl.chapters() != null && i < edl.chapters().size(); i++) {
-            int from = FastLane.frame(edl.chapters().get(i).start(), fps);
-            if (from < range.to() && from + FastLane.CHAPTER_FRAMES > range.from()) {
-                over.add(List.of("chapter", i + 1, from - range.from(), edl.chapters().get(i).title()));
-            }
-        }
         String logo = edl.host() == null ? null : edl.host().logo();
         for (var overlay : edl.overlays() == null ? List.<com.storyforge.orchestrator.model.Overlay>of() : edl.overlays()) {
             boolean subscribe = "subscribe".equals(overlay.kind());

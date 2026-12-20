@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 class ShotPlannerTest {
 
-    private static final ShotPlanner.Rules RULES = new ShotPlanner.Rules(3, 6, 3, 60);
+    private static final ShotPlanner.Rules RULES = new ShotPlanner.Rules(3, 6, 3);
     private static final FormatDefinition.Style STYLE =
             new FormatDefinition.Style("art", "painterly", "no text", List.of(), List.of(), false);
 
@@ -32,7 +32,8 @@ class ShotPlannerTest {
         for (int i = 1; i < shots.size(); i++) {
             assertThat(shots.get(i).start()).isEqualTo(shots.get(i - 1).end());
         }
-        assertThat(shots).allSatisfy(shot -> assertThat(shot.duration()).isBetween(2.999, 6.001));
+        assertThat(shots).allSatisfy(shot -> assertThat(shot.duration()).isBetween(3 * ShotPlanner.NORMAL - 0.001,
+                6 * ShotPlanner.NORMAL * ShotPlanner.SENTENCE_STRETCH + 0.001));
     }
 
     @Test
@@ -48,31 +49,55 @@ class ShotPlannerTest {
     }
 
     @Test
-    void placesAHeadlineOnTheFilmAtLeastEverySixtySecondsAndNeverAFullScreenCard() {
+    void aPictureNeverCarriesText() {
         Fixture fixture = fixture(30, 30);
-        ShotList plan = new ShotPlanner(RULES).plan(fixture.scenes, fixture.alignment, STYLE, 1);
 
-        assertThat(plan.shots()).noneMatch(shot -> ShotType.isInterrupt(shot.type()));
-        double last = 0;
-        for (Shot shot : plan.shots()) {
-            if (shot.text() != null) {
-                assertThat(shot.graphic()).isFalse();
-                assertThat(shot.start() - last).isLessThanOrEqualTo(60);
-                last = shot.start();
-            }
-        }
-        assertThat(plan.durationSec() - last).isLessThanOrEqualTo(60);
+        assertThat(new ShotPlanner(RULES).plan(fixture.scenes, fixture.alignment, STYLE, 1).shots())
+                .allSatisfy(shot -> {
+                    assertThat(shot.text()).isNull();
+                    assertThat(shot.graphic()).isFalse();
+                });
     }
 
     @Test
-    void theScriptsOnscreenLineBecomesAHeadlineOnlyAfterTheHook() {
-        // Scenes of about 8.4 s; on-screen lines in scenes 2, 5 and 8. Scene 2's comes before 30 s and scene 8's
-        // within 30 s of scene 5's, so only "On screen 4" is shown.
-        Fixture fixture = fixture(8, 20);
-        List<Shot> shots = new ShotPlanner(RULES).plan(fixture.scenes, fixture.alignment, STYLE, 1).shots();
+    void theCutsFollowTheMoodOfTheScene() {
+        List<Scene> scenes = SfmParser.parse("""
+                ## SCENE 01 | beat: question | duration_target: 20s
+                [TONE: curious]
+                Would you plug in?
+                ## SCENE 02 | beat: scene_1 | duration_target: 20s
+                [TONE: tense]
+                He runs.
+                ## SCENE 03 | beat: scene_1 | duration_target: 20s
+                [TONE: sad]
+                He sits down.
+                ## SCENE 04 | beat: scene_2 | duration_target: 20s
+                [TONE: curious]
+                He opens the door.
+                """);
 
-        assertThat(shots).filteredOn(shot -> shot.text() != null).extracting(Shot::text)
-                .containsExactly("On screen 4");
+        assertThat(scenes).extracting(ShotPlanner::pace).containsExactly(ShotPlanner.SLOW, 1.0, ShotPlanner.SLOW,
+                ShotPlanner.NORMAL);
+    }
+
+    @Test
+    void aFilmMomentIsOnePictureFromStartToEnd() {
+        List<Scene> scenes = SfmParser.parse("""
+                ## SCENE 01 | beat: scene_1 | duration_target: 12s
+                [TONE: tense]
+                He looks up at the sky.
+                @film: he screams at the sky, 5s
+                """);
+        List<Word> words = new ArrayList<>();
+        for (String token : scenes.get(0).words()) {
+            words.add(new Word(token, words.size() * 0.4, words.size() * 0.4 + 0.32, "01"));
+        }
+        double end = words.get(words.size() - 1).end() + 5.2;
+        List<Shot> shots = new ShotPlanner(RULES).plan(scenes, new Alignment("test", end, words,
+                List.of(new SceneSpan("01", 0, end))), STYLE, 1).shots();
+
+        assertThat(shots).hasSize(2);
+        assertThat(shots.get(1).duration()).isCloseTo(5, org.assertj.core.data.Offset.offset(0.01));
     }
 
     @Test

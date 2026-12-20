@@ -1,6 +1,6 @@
 // Usage: node ident.mjs <props.json> <assetDir> <out.mp4>
-// Renders the channel intro or outro (ChannelIdent.jsx, composition "IdentDemo") silently; the orchestrator adds
-// the voice, the sounds and the music. props: {kind, variant, durationInFrames, beats?}; assetDir holds logo.jpg.
+// Renders the channel's eye or end screen (ChannelIdent.jsx, composition "IdentDemo") silently; the orchestrator adds
+// the music. props: {kind, durationInFrames}; assetDir holds logo.jpg.
 import { bundleProject } from './bundle.mjs';
 import { ensureBrowser, renderMedia, selectComposition } from '@remotion/renderer';
 import fs from 'node:fs';
@@ -29,7 +29,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 try {
   await ensureBrowser();
   const props = JSON.parse(fs.readFileSync(propsPath, 'utf8'));
-  const inputProps = { ...props, logo: `${base}/logo.jpg`, mouthPattern: '', mouth: [0], hostClip: '' };
+  const inputProps = { ...props, logo: `${base}/logo.jpg` };
   const glMode = process.env.RENDER_GL || 'angle';
   const chromiumOptions = glMode === 'default' ? {} : { gl: glMode };
   const serveUrl = await bundleProject(here);

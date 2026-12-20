@@ -6,7 +6,6 @@ import { MediaShot } from './components/MediaShot';
 import { KineticText } from './components/KineticText';
 import { MotionGraphic, isMotion } from './components/motion/MotionGraphic';
 import { GeneratedScene } from './components/GeneratedScene';
-import { ChapterCard } from './components/ChapterCard';
 import { FilmLook } from './components/FilmLook';
 import { Captions } from './components/Captions';
 import { OverlayLayer } from './components/Overlays';
@@ -14,7 +13,6 @@ import { SubscribeNudge } from './components/SubscribeNudge';
 import { HostBubble } from './components/HostBubble';
 import { OVERLAP_FRAMES, PunchIn, TransitionOverlay, enterStyle, exitStyle } from './components/Transitions';
 
-const CHAPTER_FRAMES = 105;
 const OUTRO_FADE_FRAMES = 12;
 
 const isGraphic = (type) => ['kinetic_text', 'map', 'timeline', 'chart', 'scene'].includes(type);
@@ -101,10 +99,6 @@ export const LongForm = ({ edl, assetBase, filmLook = true }) => {
   const { fps, durationInFrames } = useVideoConfig();
   const palette = (edl.style && edl.style.palette) || [];
   const shots = edl.shots || [];
-  // The channel logo for the callouts: the one the subscribe pop-up or the talking logo already uses.
-  const subscribe = (edl.overlays || []).find((o) => o.kind === 'subscribe');
-  const logoFile = (subscribe && subscribe.title) || (edl.host && edl.host.logo) || null;
-  const logo = logoFile ? assetUrl(assetBase, logoFile) : null;
   return (
     <AbsoluteFill style={{ backgroundColor: '#000' }}>
       {shots.map((shot, index) => {
@@ -124,15 +118,6 @@ export const LongForm = ({ edl, assetBase, filmLook = true }) => {
         );
       })}
       {filmLook && <FilmLook />}
-      {(edl.chapters || []).map((chapter, index) => {
-        if (index === 0) return null;
-        const from = Math.round(chapter.start * fps);
-        return (
-          <Sequence key={`chapter-${index}`} from={from} durationInFrames={CHAPTER_FRAMES}>
-            <ChapterCard title={chapter.title} number={index + 1} palette={palette} durationInFrames={CHAPTER_FRAMES} />
-          </Sequence>
-        );
-      })}
       {(edl.overlays || []).map((overlay, index) => {
         const from = Math.round(overlay.start * fps);
         const length = Math.max(1, Math.min(Math.round((overlay.end - overlay.start) * fps), durationInFrames - from));
@@ -140,7 +125,7 @@ export const LongForm = ({ edl, assetBase, filmLook = true }) => {
           <Sequence key={`overlay-${index}`} from={from} durationInFrames={length}>
             {overlay.kind === 'subscribe'
               ? <SubscribeNudge variant="glass" logo={assetUrl(assetBase, overlay.title)} />
-              : <OverlayLayer overlay={overlay} palette={palette} durationInFrames={length} logo={logo} />}
+              : <OverlayLayer overlay={overlay} palette={palette} durationInFrames={length} />}
           </Sequence>
         );
       })}

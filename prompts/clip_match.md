@@ -1,5 +1,5 @@
 ---
-version: 0.10.0
+version: 0.11.0
 tier: high
 ---
 ## system
@@ -44,6 +44,8 @@ first has already been shown elsewhere or turns out unusable.
 - When the narrator brings in a person ("his name is...", "this is..."), every pick of that shot shows that person's face.
   After that, keep showing the people the narrator is talking about: "he" is the person the story follows, never a
   passer-by or a boss who happens to be in the same scene.
+- While the narrator talks about the big question, before the story starts, pick quiet pictures without people who matter:
+  a place, an object, the sky. One idea, one picture, as long as possible.
 - When the narrator makes a remark, stay in the film scene it is about. The same mood is never a reason to pick a moment.
 - Different shots show different moments. The viewer must feel the video keeps showing something new, so use all
   the moments of a film scene; the same moment as first pick on two shots is a last resort. A moment can be

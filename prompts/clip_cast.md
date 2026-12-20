@@ -1,5 +1,5 @@
 ---
-version: 0.4.1
+version: 0.5.0
 tier: high
 ---
 ## system
@@ -30,8 +30,9 @@ The narration in order, one line per scene: scene id | what the narrator says
      those words until the next film scene starts, so follow the narration sentence by sentence: when one narration
      scene passes through three film scenes, all three get their own "from". A remark or a lesson stays with the film
      scene it is about. [] when the narration never tells this film scene.
-   - The opening lines before the story starts: use the film scenes that show the main character's situation at the
-     START of the film, never later ones.
+   - A narration scene marked "(opening question)" talks about life, not about the film. Give it two to four film scenes
+     with quiet pictures that have nobody important in them: streets, houses, rooms, the sky, water, objects, strangers.
+     Never the main person, never a moment that tells something about the story. All of them can share its first words.
    - When the narration goes back to an earlier film scene (the clues explained after the twist), give that film scene
      one more "told" there.
    - Film scenes that start on the same words share that part: use this only when the sentence really covers both.
@@ -44,7 +45,7 @@ The narration in order, one line per scene: scene id | what the narrator says
    - "lead": true for the one person the story follows from its first scene, false for everyone else.
    - "tiles": EVERY catalogue number where the person is visible, also at the edge of the frame, from behind or in a
      group. A described look counts when it can only be them in this work. When you hesitate, include the number: a
-     person shown too early is the worse mistake. For the lead, "tiles" may be [].
+     person shown too early is the worse mistake. The lead's "tiles" keep them out of the opening question: give them all.
 3. "spoilers": the catalogue numbers that show the twist, the ending, a late death, or anything that only makes sense
    once the twist is known.
 4. "other": the numbers that are clearly NOT from this work (another film with the same name, a fan video, a presenter).

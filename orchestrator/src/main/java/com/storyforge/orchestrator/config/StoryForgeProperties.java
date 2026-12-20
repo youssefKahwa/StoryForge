@@ -136,7 +136,7 @@ public record StoryForgeProperties(
     public record Video(int width, int height, int fps, int wordsPerMinute) {
     }
 
-    public record Shots(double minSeconds, double maxSeconds, int maxSameType, double interruptEverySeconds) {
+    public record Shots(double minSeconds, double maxSeconds, int maxSameType) {
     }
 
     public record Providers(String tts, String image, String alignment, String render, String publish) {

@@ -31,6 +31,20 @@ class CritiqueStageTest {
     }
 
     @Test
+    void everyQuotedLineIsHandedToTheFactCheck() {
+        List<Scene> scenes = SfmParser.parse("""
+                ## SCENE 01 | beat: a | duration_target: 9s
+                He waves. "Good morning," he says. Nobody answers.
+                ## SCENE 02 | beat: b | duration_target: 9s
+                The officer bends down. "Truman, it's all right."
+                """);
+
+        assertThat(CritiqueStage.quotes(scenes)).isEqualTo("1 | scene 01 | \"Good morning,\"\n"
+                + "2 | scene 02 | \"Truman, it's all right.\"");
+        assertThat(CritiqueStage.quotes(List.of())).isEqualTo("(none)");
+    }
+
+    @Test
     void measuredFaultsCountBeforeTheCriticsList() {
         // Run 33: the rewrite fixed the measured faults, and the critic, who lists new ones every round, sank it.
         var draft = new CritiqueStage.Version("a", List.of(), critique(8.6, true, major("one")), 3);

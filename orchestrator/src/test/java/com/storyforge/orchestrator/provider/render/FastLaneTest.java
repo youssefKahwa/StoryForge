@@ -57,10 +57,10 @@ class FastLaneTest {
     }
 
     @Test
-    void chaptersAfterTheFirstAreDesigned() {
+    void chaptersAreNotOnScreen() {
         Edl edl = edl(List.of(shot("a", "detail", 0, 60, "cut", "clip", null)),
                 List.of(new EdlChapter(0, "One"), new EdlChapter(20, "Two")), false);
-        assertThat(FastLane.plan(edl)).contains(new FastLane.Range(600, 705, true));
+        assertThat(FastLane.plan(edl)).containsExactly(new FastLane.Range(0, 1785, false), new FastLane.Range(1785, 1800, true));
     }
 
     @Test

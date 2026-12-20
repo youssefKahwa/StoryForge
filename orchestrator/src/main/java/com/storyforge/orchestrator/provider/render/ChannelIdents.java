@@ -4,27 +4,17 @@ import com.storyforge.orchestrator.config.StoryForgeProperties;
 import com.storyforge.orchestrator.host.SubscribeNudge;
 import com.storyforge.orchestrator.media.FfmpegService;
 import com.storyforge.orchestrator.media.MediaException;
-import com.storyforge.orchestrator.model.Scene;
-import com.storyforge.orchestrator.provider.media.MediaSvcClient;
 import com.storyforge.orchestrator.sound.MusicLibrary;
-import com.storyforge.orchestrator.sound.SoundBank;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,11 +23,9 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The channel intro (two paths split, the logo appears, "BiPath") and outro (the paths meet, a big bang, the logo,
- * a subscribe click, the end screen), chosen by the owner (ChannelIdent.jsx: two_paths / paths). Each is made once
- * per channel voice: the voice lines (Kokoro), the animation (Remotion, silent), then the voice, the sounds (CC0
- * bank) and a music bed mixed by FFmpeg; the result is cached in the library. {@link #wrap} puts them around a
- * rendered video: the intro right after the opening hook, the outro at the end.
+ * The channel's eye (it opens in the dark after the opening question, looks, and its pupil closes the picture; silent)
+ * and the end screen (the quiet logo, with room for YouTube's end links). Each is drawn once by Remotion
+ * (ChannelIdent.jsx) and kept in the library. {@link #wrap} puts them around a rendered video.
  */
 @Component
 @ConditionalOnProperty(prefix = "storyforge.providers", name = "render", havingValue = "remotion")
@@ -53,26 +41,17 @@ public class ChannelIdents {
         }
     }
 
-    /** Bump when the animations, lines or sounds change, so the cached files are made again. */
-    static final String VERSION = "v6";
-    private static final List<String> INTRO_LINES = List.of("Every story has two paths.", "This is BiPath.");
-    private static final List<String> OUTRO_LINES = List.of("That's it for today.",
-            "Tell me in the comments which path you would have taken.",
-            "And if you want more stories like this, subscribe. See you on the next one.");
-    private static final double INTRO_LEAD = 0.4;
-    private static final double OUTRO_LEAD = 0.5;
+    /** Bump when the animations change, so the cached files are made again. */
+    static final String VERSION = "v7";
     private static final int FPS = 30;
-    /** The subscribe pill is clicked 66 frames after it starts (SubscribeNudge.jsx CLICK). */
-    private static final double CLICK_AFTER = 2.2;
-    private static final Pattern SILENCE = Pattern.compile("silence_start: ([0-9.]+)");
+    private static final int EYE_FRAMES = 72;
+    /** YouTube's end links need 5 to 20 seconds. */
+    private static final int END_FRAMES = 300;
+    /** The end screen's music, far under the video's own loudness. */
+    private static final double BED_DB = -20;
     private static final Logger log = LoggerFactory.getLogger(ChannelIdents.class);
 
-    private record Cue(String category, long id, double at, double peakDb) {
-    }
-
     private final RemotionRenderer renderer;
-    private final MediaSvcClient media;
-    private final SoundBank bank;
     private final MusicLibrary music;
     private final FfmpegService ffmpeg;
     private final JsonMapper json;
@@ -80,55 +59,16 @@ public class ChannelIdents {
     private final Path cache;
     private final boolean enabled;
 
-    public ChannelIdents(RemotionRenderer renderer, MediaSvcClient media, SoundBank bank, MusicLibrary music,
-                         FfmpegService ffmpeg, JsonMapper json, SubscribeNudge subscribe, StoryForgeProperties properties,
+    public ChannelIdents(RemotionRenderer renderer, MusicLibrary music, FfmpegService ffmpeg, JsonMapper json,
+                         SubscribeNudge subscribe, StoryForgeProperties properties,
                          @Value("${storyforge.idents.enabled:true}") boolean enabled) {
         this.renderer = renderer;
-        this.media = media;
-        this.bank = bank;
         this.music = music;
         this.ffmpeg = ffmpeg;
         this.json = json;
         this.subscribe = subscribe;
         this.cache = Path.of(properties.dataDir()).toAbsolutePath().resolve("library").resolve("ident");
         this.enabled = enabled;
-        this.narration = properties.narration();
-    }
-
-    private final StoryForgeProperties.Narration narration;
-
-    /**
-     * The ident's lines in the video's voice: a Magpie voice goes through the human delivery engine (/speak), a Kokoro
-     * voice through /tts. If Magpie cannot be used, the Kokoro fallback voice says them instead of dropping the ident.
-     */
-    private double voice(List<String> lines, String voice, Path wav) {
-        String engine = com.storyforge.orchestrator.provider.tts.DeliveryTtsProvider.engine(voice);
-        if (voice != null && !"kokoro".equals(engine)) {
-            List<Map<String, Object>> items = new ArrayList<>();
-            for (int i = 0; i < lines.size(); i++) {
-                if (i > 0) {
-                    items.add(Map.of("kind", "beat", "ms", 350));
-                }
-                items.add(Map.of("kind", "text", "text", lines.get(i)));
-            }
-            try {
-                return media.speak(items, engine,
-                        com.storyforge.orchestrator.provider.tts.DeliveryTtsProvider.voiceName(voice), 1.0, "en-us",
-                        "hype", narration.deliveryPace(), false, Map.of(), "ident", wav, narration.flowing())
-                        .durationSec();
-            } catch (RuntimeException e) {
-                log.warn("Ident voice {} unavailable ({}), using {}", voice, e.getMessage(), narration.fallback());
-                voice = narration.fallback();
-            }
-        }
-        List<Scene.Segment> segments = new ArrayList<>();
-        for (int i = 0; i < lines.size(); i++) {
-            if (i > 0) {
-                segments.add(Scene.Segment.pause(350));
-            }
-            segments.add(Scene.Segment.text(lines.get(i), false));
-        }
-        return media.tts(segments, voice, 1.0, "en-us", wav);
     }
 
     /** On, and the channel logo is there. */
@@ -142,9 +82,9 @@ public class ChannelIdents {
      * rest at the same time, then they are joined by stream copy (seconds). One FFmpeg concat filter over all the
      * parts stalled: it reads every input at once and jams when one queue fills.
      */
-    public Timeline wrap(Path content, Path output, double introAt, String voice) {
-        Path intro = part(build("intro", voice));
-        Path outro = part(build("outro", voice));
+    public Timeline wrap(Path content, Path output, double introAt) {
+        Path intro = part(build("intro"));
+        Path outro = part(build("outro"));
         double at = wholeFrame(introAt);
         Path work = output.resolveSibling("ident-parts");
         try {
@@ -235,10 +175,10 @@ public class ChannelIdents {
         }
     }
 
-    /** The intro or outro for this voice, made once and cached. */
-    synchronized Path build(String kind, String voice) {
-        String key = kind + "-" + VERSION + "-" + hash(voice + "|" + String.join("|", kind.equals("intro")
-                ? INTRO_LINES : OUTRO_LINES));
+    /** The eye or the end screen, made once and cached. */
+    synchronized Path build(String kind) {
+        boolean eye = kind.equals("intro");
+        String key = kind + "-" + VERSION;
         Path out = cache.resolve(key + ".mp4");
         if (Files.isRegularFile(out)) {
             return out;
@@ -248,56 +188,16 @@ public class ChannelIdents {
         try {
             Files.createDirectories(work);
             Files.copy(subscribe.logo(), work.resolve("logo.jpg"), StandardCopyOption.REPLACE_EXISTING);
-            Path wav = work.resolve("voice.wav");
-            List<String> lines = kind.equals("intro") ? INTRO_LINES : OUTRO_LINES;
-            double voiceSeconds = voice(lines, voice, wav);
-            Map<String, Object> props = new LinkedHashMap<>();
-            List<Cue> cues = new ArrayList<>();
-            double lead;
-            boolean bed;
-            if (kind.equals("intro")) {
-                lead = INTRO_LEAD;
-                bed = false;
-                props.put("kind", "intro");
-                props.put("variant", "two_paths");
-                props.put("durationInFrames", 150);
-                cues.add(new Cue("whoosh", -1, 0.3, -18));
-                cues.add(new Cue("whoosh_fast", -1, 1.0, -18));
-                cues.add(new Cue("pop", 527522, 1.8, -14));
-                cues.add(new Cue("impact", -1, 2.4, -12));
-            } else {
-                lead = OUTRO_LEAD;
-                bed = true;
-                // Sentence ends from the voice's pauses: the bang after the comment question, the click on
-                // "subscribe", the fly to the end screen after "see you on the next one".
-                List<Double> ends = sentenceEnds(wav, voiceSeconds);
-                double bang = lead + (ends.size() >= 4 ? ends.get(1) : 4.5) + 0.2;
-                double click = lead + (ends.size() >= 4 ? ends.get(2) : 7.7) - 0.3;
-                double fly = lead + (ends.size() >= 4 ? ends.get(3) : voiceSeconds) + 0.6;
-                double pill = Math.max(bang + 0.5, click - CLICK_AFTER);
-                props.put("kind", "outro");
-                props.put("variant", "paths");
-                props.put("durationInFrames", (int) Math.round(fly * FPS) + 180);
-                props.put("beats", Map.of("bang", frames(bang), "subscribe", frames(pill), "fly", frames(fly)));
-                cues.add(new Cue("whoosh", -1, 0.35, -21));
-                cues.add(new Cue("whoosh_fast", 475133, bang - 1.55, -20));
-                cues.add(new Cue("riser", -1, bang, -15));
-                cues.add(new Cue("boom", -1, bang, -8));
-                cues.add(new Cue("impact", -1, bang + 0.02, -11));
-                cues.add(new Cue("whoosh_fast", 475133, pill + 0.25, -20));
-                cues.add(new Cue("click", 825193, pill + CLICK_AFTER, -13));
-                cues.add(new Cue("bell", 504784, pill + CLICK_AFTER + 0.2, -16));
-                cues.add(new Cue("whoosh", -1, fly + 0.05, -20));
-                cues.add(new Cue("pop", 527522, fly + 0.9, -15));
-            }
-            Path propsFile = work.resolve("props.json");
-            Files.writeString(propsFile, json.writeValueAsString(props), StandardCharsets.UTF_8);
+            Path props = work.resolve("props.json");
+            Files.writeString(props, json.writeValueAsString(Map.of("kind", kind, "durationInFrames",
+                    eye ? EYE_FRAMES : END_FRAMES)), StandardCharsets.UTF_8);
             Path silent = work.resolve("video.mp4");
-            renderer.renderIdent(propsFile, work, silent);
+            renderer.renderIdent(props, work, silent);
             Path part = cache.resolve(key + ".part.mp4");
-            mix(silent, wav, lead, cues, bed, part);
+            sound(silent, eye ? null : music.scan().getOrDefault("calm", List.of()).stream().findFirst()
+                    .map(MusicLibrary.Track::file).orElse(null), part);
             Files.move(part, out, StandardCopyOption.REPLACE_EXISTING);
-            log.info("Channel {} made for voice {} in {} s", kind, voice, (System.currentTimeMillis() - started) / 1000);
+            log.info("Channel {} made in {} s", kind, (System.currentTimeMillis() - started) / 1000);
             return out;
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -306,74 +206,18 @@ public class ChannelIdents {
         }
     }
 
-    /** Voice, sounds (loudest moment on their beat) and a quiet music bed under the silent animation. */
-    private void mix(Path silent, Path wav, double lead, List<Cue> cues, boolean bed, Path out) {
+    /** Silence, or a calm track far down that fades in and out. */
+    private void sound(Path silent, Path bed, Path out) {
         double duration = ffmpeg.probe(silent).durationSec();
-        List<String> args = new ArrayList<>(List.of("-y", "-loglevel", "error", "-i", silent.toString(),
-                "-i", wav.toString()));
-        StringBuilder graph = new StringBuilder(f("[1:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=2dB,"
-                + "adelay=%d|%d[voice]", ms(lead), ms(lead)));
-        StringBuilder labels = new StringBuilder("[voice]");
-        int input = 2;
-        for (Cue cue : cues) {
-            Optional<SoundBank.Sound> sound = cue.id() > 0 ? bank.find(cue.category(), cue.id())
-                    : bank.pick(cue.category(), cue.category().hashCode());
-            if (sound.isEmpty()) {
-                continue;
-            }
-            SoundBank.Sound s = sound.get();
-            double start = Math.max(0, cue.at() - s.peak());
-            args.addAll(List.of("-i", s.file()));
-            graph.append(f(";[%d:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=%.1fdB,adelay=%d|%d[s%d]",
-                    input, s.gainForPeak(cue.peakDb()), ms(start), ms(start), input));
-            labels.append("[s").append(input).append(']');
-            input++;
-        }
-        if (bed) {
-            List<MusicLibrary.Track> calm = music.scan().getOrDefault("calm", List.of());
-            if (!calm.isEmpty()) {
-                args.addAll(List.of("-i", calm.get(0).file().toString()));
-                graph.append(f(";[%d:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:%.3f,volume=-17dB,"
-                        + "afade=t=in:d=1.2,afade=t=out:st=%.3f:d=2[bed]", input, duration, Math.max(0, duration - 2)));
-                labels.append("[bed]");
-                input++;
-            }
-        }
-        int count = labels.toString().split("\\[").length - 1;
-        graph.append(';').append(labels).append(f("amix=inputs=%d:normalize=0,apad,atrim=0:%.3f,"
-                + "loudnorm=I=-14:TP=-1.5:LRA=11[a]", count, duration));
-        args.addAll(List.of("-filter_complex", graph.toString(), "-map", "0:v", "-map", "[a]", "-c:v", "libx264",
-                "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-r", "30", "-c:a", "aac", "-b:a", "192k",
-                "-ar", "48000", out.toString()));
+        List<String> args = new ArrayList<>(List.of("-y", "-loglevel", "error", "-i", silent.toString()));
+        args.addAll(bed == null ? List.of("-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo") : List.of("-i", bed.toString()));
+        args.addAll(List.of("-filter_complex", bed == null ? f("[1:a]atrim=0:%.3f[a]", duration)
+                : f("[1:a]aformat=sample_rates=48000:channel_layouts=stereo,atrim=0:%.3f,loudnorm=I=-14:TP=-1.5:LRA=11,"
+                        + "volume=%.1fdB,afade=t=in:d=2,afade=t=out:st=%.3f:d=3,apad,atrim=0:%.3f[a]", duration, BED_DB,
+                        Math.max(0, duration - 3), duration),
+                "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-r", String.valueOf(FPS), "-c:a", "aac", "-b:a", "192k", "-ar", "48000", out.toString()));
         ffmpeg.ffmpeg(args);
-    }
-
-    /** Where each sentence of the voice ends (the start of the pause after it), then the end of the file. */
-    private List<Double> sentenceEnds(Path wav, double voiceSeconds) {
-        List<Double> ends = new ArrayList<>();
-        try {
-            String output = ffmpeg.ffmpeg(List.of("-i", wav.toString(), "-af", "silencedetect=noise=-40dB:d=0.25",
-                    "-f", "null", "-"));
-            Matcher matcher = SILENCE.matcher(output);
-            while (matcher.find()) {
-                double at = Double.parseDouble(matcher.group(1));
-                if (at < voiceSeconds - 0.2) {
-                    ends.add(at);
-                }
-            }
-        } catch (RuntimeException e) {
-            log.debug("Silence detection failed: {}", e.getMessage());
-        }
-        ends.add(voiceSeconds);
-        return ends;
-    }
-
-    private static int frames(double seconds) {
-        return (int) Math.round(seconds * FPS);
-    }
-
-    private static int ms(double seconds) {
-        return (int) Math.round(seconds * 1000);
     }
 
     private static double round(double seconds) {
@@ -382,15 +226,6 @@ public class ChannelIdents {
 
     private static String f(String format, Object... values) {
         return String.format(Locale.ROOT, format, values);
-    }
-
-    private static String hash(String text) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(text.getBytes(StandardCharsets.UTF_8))).substring(0, 10);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 
     private static void deleteQuietly(Path dir) {

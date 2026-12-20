@@ -18,10 +18,11 @@ public record PartChange(long revisionId, int version, double start, double end,
                          String note, int attempt, List<FootageCut> refused, List<String> refusedIdeas) {
 
     public static final String FILE = "part.json";
-    /** Other film clips where some fit, animations for the rest. */
+    /** Other film clips where some fit, drawings for the rest. */
     public static final String AUTO = "auto";
     /** Like auto, but a shot without another fitting clip keeps its picture. */
     public static final String CLIPS = "clips";
+    /** A drawing. The name is from when Claude animated these moments; the page and saved changes use it. */
     public static final String ANIMATION = "animation";
     public static final Set<String> LOOKS = Set.of(AUTO, CLIPS, ANIMATION);
 

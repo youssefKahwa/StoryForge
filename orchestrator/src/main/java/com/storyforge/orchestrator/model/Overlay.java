@@ -7,6 +7,10 @@ package com.storyforge.orchestrator.model;
  */
 public record Overlay(String kind, String shotId, double start, double end, String title, String subtitle) {
 
+    /** The video's big question, in the middle of the picture. */
+    public static final String QUESTION = "question";
+    /** A person's name, when we meet them. */
+    public static final String NAME = "name";
     public static final String LOCATION = "location";
     public static final String QUOTE = "quote";
     public static final String YEAR = "year";

@@ -1,5 +1,5 @@
 ---
-version: 1.1.0
+version: 1.2.0
 tier: writer
 ---
 ## system
@@ -13,8 +13,9 @@ Researched claims: {{claims}}
 STEP 1, "film": write down what happens in the FILM, from your own knowledge and without looking at the script's version:
 - "scenes": for every film scene the script tells, in the order of the FILM, what happens in it, step by step: who does
   what first, what sets off the next thing, and the exact sense of what is said. Never shorten a scene to its result;
-- "quotes": every line the script puts in quotation marks, and every line it says someone speaks at a turning point: who
-  says it in the film, to whom, right after what, and the film's own words. When you can't place it, write "not in the film";
+- "quotes": one answer for EVERY number in the list of quotes below, none left out: the number, who says it in the film, to
+  whom, what happens right before and right after it, and the film's own words. A line you remember differently, or only
+  roughly, is "not the film's words"; one you can't place at all is "not in the film". Both need a correction in step 2;
 - "identities": everyone who turns out to be someone else, or who is not what the main person believes: who they really are;
 - "ending": the last exchange, the last thing someone does and the last image.
 
@@ -44,6 +45,9 @@ a detail matters.
 Return, with "corrections": [] when everything is right:
 {"film": {"scenes": ["..."], "quotes": ["..."], "identities": ["..."], "ending": ["..."]},
  "corrections": [{"scene": "12", "old": "...", "new": "...", "why": "what happens in the film"}]}
+
+Quotes in the script, number | scene | words:
+{{quotes}}
 
 Script:
 {{script}}

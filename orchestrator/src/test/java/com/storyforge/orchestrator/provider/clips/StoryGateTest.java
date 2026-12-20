@@ -66,6 +66,22 @@ class StoryGateTest {
         return segments;
     }
 
+    @Test
+    void theOpeningQuestionIsTalkedOverWithoutTheMainPerson() {
+        Person lead = new Person("Jack", List.of("Jack"), "", true, List.of(1));
+        FilmScene opening = new FilmScene("the town", List.of(1, 2), List.of(new Told("01", "He hasn't slept in six months")));
+        StoryGate gate = StoryGate.of(new Cast(List.of(lead), List.of(opening), List.of(), List.of(), null), segments(),
+                alignment(), PAYOFF, 20);
+
+        assertThat(gate.allows(101, 5)).isFalse();
+        assertThat(gate.allows(102, 5)).isTrue();
+        assertThat(gate.allows(101, 20)).isTrue();
+
+        List<Scene> scenes = SfmParser.parse(SCRIPT.replace("beat: part_1", "beat: question"));
+        assertThat(StoryGate.meetAt(scenes, alignment())).isEqualTo(20);
+        assertThat(StoryGate.meetAt(SCENES, alignment())).isZero();
+    }
+
     private static StoryGate gate(List<Person> people, List<FilmScene> film, List<Integer> spoilers) {
         return StoryGate.of(new Cast(people, film, spoilers, List.of(3), null), segments(), alignment(), PAYOFF);
     }

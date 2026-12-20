@@ -66,8 +66,6 @@ storyforge:
     min-seconds: 2.2
     max-seconds: 4
     max-same-type: 3
-    # a headline over the film at most this often (no more full-screen text cards)
-    interrupt-every-seconds: 75
   providers:
     tts: mock
     image: mock
@@ -131,9 +129,10 @@ storyforge:
     account-id: ${CLOUDFLARE_ACCOUNT_ID:}
     api-token: ${CLOUDFLARE_API_TOKEN:}
     image-model: "@cf/black-forest-labs/flux-1-schnell"
-    steps: 4
+    # 8 draws clean ink lines (4 left broken hands and faces); it costs 96 of the 10,000 free units a day
+    steps: 8
     timeout-seconds: 120
-    daily-image-limit: 165
+    daily-image-limit: 100
   render-svc:
     dir: ${user.home}/.storyforge/render-svc
     source: ../render-svc

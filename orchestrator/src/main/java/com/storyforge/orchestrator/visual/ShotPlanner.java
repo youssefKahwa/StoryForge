@@ -3,13 +3,13 @@ package com.storyforge.orchestrator.visual;
 import static com.storyforge.orchestrator.model.ShotType.CHARACTER;
 import static com.storyforge.orchestrator.model.ShotType.DETAIL;
 import static com.storyforge.orchestrator.model.ShotType.ESTABLISHING;
-import static com.storyforge.orchestrator.model.ShotType.KINETIC_TEXT;
 import static com.storyforge.orchestrator.model.ShotType.SYMBOLIC;
 
 import com.storyforge.orchestrator.format.FormatDefinition;
 import com.storyforge.orchestrator.model.Alignment;
 import com.storyforge.orchestrator.model.Alignment.SceneSpan;
 import com.storyforge.orchestrator.model.Alignment.Word;
+import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Scene;
 import com.storyforge.orchestrator.model.ShotList;
 import com.storyforge.orchestrator.model.ShotList.Shot;
@@ -17,7 +17,9 @@ import com.storyforge.orchestrator.model.ShotType;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -25,17 +27,23 @@ public final class ShotPlanner {
 
     /** A shot may run up to this times the longest shot to end with its sentence instead of mid-sentence. */
     static final double SENTENCE_STRETCH = 1.4;
-    /** Headlines over the film never come closer than this. */
-    static final double HEADLINE_GAP = 30;
 
-    public record Rules(double minSeconds, double maxSeconds, int maxSameType, double interruptEverySeconds) {
+    public record Rules(double minSeconds, double maxSeconds, int maxSameType) {
     }
+
+    /** A quiet or heavy scene holds its pictures this much longer, a scene that runs uses them as they are. */
+    static final double SLOW = 1.8;
+    static final double NORMAL = 1.35;
+    private static final Set<String> QUIET = Set.of("sad", "serious", "quiet", "reflective", "tender", "melancholic",
+            "somber", "wistful", "heavy", "moved", "grief", "lonely", "warm", "calm");
+    private static final Set<String> FAST = Set.of("tense", "urgent", "angry", "fear", "panic", "shock", "danger",
+            "intense", "dread", "frantic");
 
     private record Piece(double start, double end, List<Word> words) {
     }
 
     private static final List<String> ROTATION = List.of(CHARACTER, DETAIL, SYMBOLIC);
-    private static final List<String> TYPE_ORDER = List.of(ESTABLISHING, CHARACTER, DETAIL, SYMBOLIC, KINETIC_TEXT,
+    private static final List<String> TYPE_ORDER = List.of(ESTABLISHING, CHARACTER, DETAIL, SYMBOLIC, ShotType.KINETIC_TEXT,
             ShotType.MAP, ShotType.TIMELINE, ShotType.CHART, ShotType.MOTION_HERO, ShotType.ARCHIVAL_PD);
     private static final List<String> MOTIONS = List.of("push_in", "pan_right", "pull_out", "pan_left");
     private static final Map<String, String> MODIFIERS = Map.of(
@@ -43,7 +51,6 @@ public final class ShotPlanner {
             CHARACTER, "medium shot of an anonymous figure, expressive posture, face not identifiable",
             DETAIL, "macro close-up of a meaningful object, shallow depth of field",
             SYMBOLIC, "symbolic abstract composition, metaphorical imagery");
-    private static final int KEY_PHRASE_WORDS = 7;
 
     private final Rules rules;
 
@@ -59,7 +66,6 @@ public final class ShotPlanner {
         int sameRun = 0;
         int rotation = 0;
         int motion = 0;
-        double lastInterrupt = 0;
         String previousBeat = null;
 
         for (Scene scene : scenes) {
@@ -67,29 +73,14 @@ public final class ShotPlanner {
             if (span == null) {
                 throw new IllegalStateException("Alignment has no span for scene " + scene.id());
             }
-            List<Piece> pieces = cut(span, alignment.wordsOf(scene.id()));
-            boolean onscreenPending = scene.onscreen() != null && !scene.onscreen().isBlank();
+            List<Piece> pieces = pieces(scene, span, alignment.wordsOf(scene.id()));
             boolean newBeat = !scene.beat().equals(previousBeat);
-            int onscreenSlot = Math.min(1, pieces.size() - 1);
             Map<String, Integer> occurrences = new HashMap<>();
             rotation = scene.index();
 
             for (int p = 0; p < pieces.size(); p++) {
                 Piece piece = pieces.get(p);
                 String type;
-                // The key phrase no longer cuts away to a full-screen card (run 198: one interruption every 25 s): it
-                // rides on the film as a headline (the shot's text, an overlay later). The script's own on-screen
-                // line comes first, at least HEADLINE_GAP after the last one; otherwise a key phrase once in a while.
-                String text = null;
-                boolean onscreenHere = onscreenPending && p == onscreenSlot
-                        && piece.start() - lastInterrupt >= HEADLINE_GAP;
-                if (onscreenHere || piece.end() - lastInterrupt > rules.interruptEverySeconds()) {
-                    text = onscreenHere ? scene.onscreen() : keyPhrase(piece.words(), scene);
-                    lastInterrupt = piece.start();
-                }
-                if (p == onscreenSlot) {
-                    onscreenPending = false;
-                }
                 if (p == 0 && newBeat) {
                     type = ESTABLISHING;
                 } else {
@@ -112,7 +103,7 @@ public final class ShotPlanner {
                         round(piece.end()),
                         graphic ? null : prompt(style, type, scene),
                         graphic ? "none" : MOTIONS.get(motion++ % MOTIONS.size()),
-                        text,
+                        null,
                         baseSeed + scene.index() * 1000L + TYPE_ORDER.indexOf(type) * 50L
                                 + occurrences.merge(type, 1, Integer::sum)));
             }
@@ -121,7 +112,31 @@ public final class ShotPlanner {
         return new ShotList(alignment.durationSec(), shots);
     }
 
-    private List<Piece> cut(SceneSpan span, List<Word> words) {
+    /** The narrated part cut at the scene's pace; a film moment at its end is one picture from start to finish. */
+    private List<Piece> pieces(Scene scene, SceneSpan span, List<Word> words) {
+        double pace = pace(scene);
+        if (scene.film() == null || words.isEmpty()) {
+            return cut(span, words, pace);
+        }
+        double film = Math.max(words.get(words.size() - 1).end(), span.end() - scene.film().seconds());
+        List<Piece> pieces = cut(new SceneSpan(span.sceneId(), span.start(), film), words, pace);
+        if (span.end() - film > 0.5) {
+            pieces.add(new Piece(film, span.end(), List.of()));
+        }
+        return pieces;
+    }
+
+    /** Editing follows the emotion: the opening question, quiet and heavy scenes breathe, tense ones move. */
+    static double pace(Scene scene) {
+        String mood = ((scene.tone() == null ? "" : scene.tone()) + " " + (scene.emotion() == null ? "" : scene.emotion()))
+                .toLowerCase(Locale.ROOT);
+        if (FAST.stream().anyMatch(mood::contains)) {
+            return 1;
+        }
+        return Outline.QUESTION.equals(scene.beat()) || QUIET.stream().anyMatch(mood::contains) ? SLOW : NORMAL;
+    }
+
+    private List<Piece> cut(SceneSpan span, List<Word> words, double pace) {
         List<Double> sentenceCuts = new ArrayList<>();
         List<Double> phraseCuts = new ArrayList<>();
         List<Double> wordCuts = new ArrayList<>();
@@ -135,8 +150,8 @@ public final class ShotPlanner {
                 phraseCuts.add(cut);
             }
         }
-        double min = rules.minSeconds();
-        double max = rules.maxSeconds();
+        double min = rules.minSeconds() * pace;
+        double max = rules.maxSeconds() * pace;
         double target = (min + max) / 2;
         List<Double> cuts = new ArrayList<>();
         double cursor = span.start();
@@ -190,12 +205,6 @@ public final class ShotPlanner {
             }
         }
         return best;
-    }
-
-    private static String keyPhrase(List<Word> words, Scene scene) {
-        List<String> source = words.isEmpty() ? scene.words() : words.stream().map(Word::text).toList();
-        return source.stream().limit(KEY_PHRASE_WORDS).collect(Collectors.joining(" "))
-                .replaceAll("[,;:—–-]+$", "");
     }
 
     private static String prompt(FormatDefinition.Style style, String type, Scene scene) {

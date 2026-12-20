@@ -17,6 +17,7 @@ import com.storyforge.orchestrator.stage.Stage;
 import com.storyforge.orchestrator.stage.StageContext;
 import com.storyforge.orchestrator.stage.StageWorker;
 import com.storyforge.orchestrator.voice.VoiceCalibration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,7 @@ public class CritiqueStage implements StageWorker {
     static final String FULL_SCRIPT = "script_full.sfm.md";
     private static final Pattern SCENE_HEADER = Pattern.compile("^##\\s*SCENE\\s",
             Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
+    private static final Pattern QUOTE = Pattern.compile("[\"\u201c][^\"\u201c\u201d]{2,}[\"\u201d]");
     private static final double LENGTH_MARGIN = 0.8;
     // Scripts now have few pauses (one per scene at most), so almost all the runtime is speech.
     private static final double SPEECH_SHARE = 0.97;
@@ -194,7 +196,8 @@ public class CritiqueStage implements StageWorker {
     private Version corrected(StageContext context, Version best, String claimsJson) {
         try {
             Corrections answer = llm.json(context, Stage.CRITIQUE, "film_facts", Map.of(
-                    "topic", context.run().topicTitle(), "claims", claimsJson, "script", best.markup()),
+                    "topic", context.run().topicTitle(), "claims", claimsJson, "script", best.markup(),
+                    "quotes", quotes(best.scenes())),
                     Corrections.class);
             String markup = best.markup();
             for (Correction correction : answer.corrections() == null ? List.<Correction>of() : answer.corrections()) {
@@ -209,6 +212,18 @@ public class CritiqueStage implements StageWorker {
             log.warn("Run {}: the script was not checked against the film: {}", context.run().id(), e.getMessage());
             return best;
         }
+    }
+
+    /** Every line the script puts in someone's mouth, numbered: a checker asked for "all quotes" skips some. */
+    static String quotes(List<Scene> scenes) {
+        List<String> out = new ArrayList<>();
+        for (Scene scene : scenes) {
+            Matcher quote = QUOTE.matcher(scene.narration() == null ? "" : scene.narration());
+            while (quote.find()) {
+                out.add((out.size() + 1) + " | scene " + scene.id() + " | " + quote.group().replaceAll("\\s+", " "));
+            }
+        }
+        return out.isEmpty() ? "(none)" : String.join("\n", out);
     }
 
     /** The markup with this one correction; unchanged when its line is not there exactly once or is not narration. */

@@ -2,6 +2,8 @@ package com.storyforge.orchestrator.provider.clips;
 
 import com.storyforge.orchestrator.config.StoryForgeProperties;
 import com.storyforge.orchestrator.inspiration.MainVideoReader;
+import com.storyforge.orchestrator.media.ContactSheet;
+import com.storyforge.orchestrator.media.ContactSheet.Tile;
 import com.storyforge.orchestrator.media.FfmpegService;
 import com.storyforge.orchestrator.media.VideoGuard;
 import com.storyforge.orchestrator.model.Alignment;
@@ -21,12 +23,6 @@ import com.storyforge.orchestrator.provider.media.MediaSvcClient;
 import com.storyforge.orchestrator.revision.RevisionService;
 import com.storyforge.orchestrator.stage.Stage;
 import com.storyforge.orchestrator.stage.StageContext;
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,7 +43,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import javax.imageio.ImageIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -170,10 +165,6 @@ public class FilmClipFinder {
     private static final int SHEETS_PER_CALL = 6;
     /** Few clips at a time, so each one is really looked at: up to ten tiles each. */
     private static final int SHOTS_PER_CHECK = 12;
-    private static final int TILE_W = 480;
-    private static final int TILE_H = 270;
-    private static final int COLS = 3;
-    private static final int ROWS = 3;
 
     private final LlmRouter llm;
     private final MediaSvcClient media;
@@ -542,9 +533,10 @@ public class FilmClipFinder {
                         .map(s -> s.tile() + " | " + moments.get(s.moment()).scene())
                         .collect(Collectors.joining("\n")),
                 "narration", scenes.stream().filter(s -> s.narration() != null)
-                        .map(s -> s.id() + " | " + s.narration().replaceAll("\\s+", " ").strip())
+                        .map(s -> s.id() + (Outline.QUESTION.equals(s.beat()) ? " (opening question)" : "") + " | " + s.narration().replaceAll("\\s+", " ").strip())
                         .collect(Collectors.joining("\n"))), StoryGate.Cast.class);
-        StoryGate gate = StoryGate.of(cast, usable, alignment, StoryGate.payoffAt(scenes, outline, alignment));
+        StoryGate gate = StoryGate.of(cast, usable, alignment, StoryGate.payoffAt(scenes, outline, alignment),
+                StoryGate.meetAt(scenes, alignment));
         if (gate.filmScenes().isEmpty()) {
             throw new IllegalStateException("no film scenes in the answer");
         }
@@ -602,7 +594,7 @@ public class FilmClipFinder {
                 }
             }
             // A new name every time: the answer is cached by the prompt, which only holds the file names.
-            List<Path> sheets = draw(tiles, dir, "check_" + System.currentTimeMillis() + "_");
+            List<Path> sheets = ContactSheet.draw(tiles, dir, "check_" + System.currentTimeMillis() + "_");
             Misfits answer = llm.json(context, Stage.ASSETS, "clip_check", Map.of(
                     "work", label(work),
                     "lead", gate.lead().isBlank() ? "the main character" : gate.lead(),
@@ -926,7 +918,7 @@ public class FilmClipFinder {
                 : new LinkedHashMap<>();
         List<MediaSvcClient.Trailer> unseen = videos.stream().filter(v -> !marks.containsKey(v.videoId())
                 && !v.videoId().startsWith(FootageIndex.FILM_PREFIX)).toList();
-        int perCall = SHEETS_PER_CALL * COLS * ROWS / 2;
+        int perCall = SHEETS_PER_CALL * ContactSheet.COLS * ContactSheet.ROWS / 2;
         Path sheetDir = claudeWork.resolve("clips").resolve(slug(work.work()));
         Files.createDirectories(sheetDir);
         for (int from = 0; from < unseen.size(); from += perCall) {
@@ -943,7 +935,7 @@ public class FilmClipFinder {
                         tiles.add(new Tile((i + 1) + part, frame));
                     }
                 }
-                List<Path> sheets = draw(tiles, sheetDir, "marks_" + System.currentTimeMillis() + "_");
+                List<Path> sheets = ContactSheet.draw(tiles, sheetDir, "marks_" + System.currentTimeMillis() + "_");
                 Marks answer = llm.json(context, Stage.ASSETS, "clip_sources", Map.of("work", label(work), "sheets",
                         sheets.stream().map(Path::toString).collect(Collectors.joining("\n"))), Marks.class);
                 batch.forEach(video -> marks.put(video.videoId(), ""));
@@ -1061,7 +1053,7 @@ public class FilmClipFinder {
                 .filter(s -> copies.get(s.moment()).stream().noneMatch(c -> known.containsKey(c.key()))).toList();
         if (!missing.isEmpty()) {
             Path sheetDir = claudeWork.resolve("clips").resolve(slug(work.work()));
-            int perCall = SHEETS_PER_CALL * COLS * ROWS;
+            int perCall = SHEETS_PER_CALL * ContactSheet.COLS * ContactSheet.ROWS;
             for (int from = 0; from < missing.size(); from += perCall) {
                 List<Segment> batch = missing.subList(from, Math.min(missing.size(), from + perCall));
                 List<Path> sheets = sheets(batch, sheetDir, dir);
@@ -1114,44 +1106,13 @@ public class FilmClipFinder {
                     frame);
             tiles.add(new Tile(String.valueOf(segment.tile()), frame));
         }
-        return draw(tiles, dir, "sheet_");
-    }
-
-    private record Tile(String label, Path frame) {
+        return ContactSheet.draw(tiles, dir, "sheet_");
     }
 
     private void frame(Path video, double at, String crop, Path out) {
         ffmpeg.ffmpeg(List.of("-y", "-loglevel", "error", "-ss", fmt(at), "-i", video.toString(), "-frames:v", "1",
-                "-vf", crop + "scale=" + TILE_W + ":" + TILE_H + ":force_original_aspect_ratio=increase,crop=" + TILE_W
-                        + ":" + TILE_H, out.toString()));
-    }
-
-    private static List<Path> draw(List<Tile> tiles, Path dir, String prefix) throws IOException {
-        List<Path> sheets = new ArrayList<>();
-        int perSheet = COLS * ROWS;
-        for (int first = 0; first < tiles.size(); first += perSheet) {
-            BufferedImage sheet = new BufferedImage(COLS * TILE_W, ROWS * TILE_H, BufferedImage.TYPE_INT_RGB);
-            Graphics2D g = sheet.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            for (int i = first; i < Math.min(tiles.size(), first + perSheet); i++) {
-                Tile tile = tiles.get(i);
-                int x = ((i - first) % COLS) * TILE_W;
-                int y = ((i - first) / COLS) * TILE_H;
-                g.drawImage(ImageIO.read(tile.frame().toFile()), x, y, null);
-                g.setColor(new Color(0, 0, 0, 190));
-                g.fillRect(x, y, 80, 40);
-                g.setColor(Color.WHITE);
-                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 28));
-                g.drawString(tile.label(), x + 8, y + 30);
-                g.setStroke(new BasicStroke(2));
-                g.drawRect(x, y, TILE_W - 1, TILE_H - 1);
-            }
-            g.dispose();
-            Path out = dir.resolve(prefix + tiles.get(first).label() + ".png");
-            ImageIO.write(sheet, "png", out.toFile());
-            sheets.add(out);
-        }
-        return sheets;
+                "-vf", crop + "scale=" + ContactSheet.TILE_W + ":" + ContactSheet.TILE_H + ":force_original_aspect_ratio=increase,crop=" + ContactSheet.TILE_W
+                        + ":" + ContactSheet.TILE_H, out.toString()));
     }
 
     private static String label(Work work) {

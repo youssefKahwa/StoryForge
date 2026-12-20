@@ -14,7 +14,7 @@ import java.util.Set;
  * of a video is a plain shot: a film clip, a host clip or a picture with a slow camera move. FFmpeg draws those at
  * 40-80 frames/s. This class splits the timeline into
  * <ul>
- *   <li>designed ranges for Remotion: text cards, maps, photos, chapter cards, overlays, the talking logo, the
+ *   <li>designed ranges for Remotion: text on screen, photos, the
  *       first frames after every non-cut transition and the outro fade;</li>
  *   <li>plain pieces for FFmpeg, each one shot (split at its punch-in), with the same camera move as the
  *       Remotion components (MediaShot / KenBurnsImage / PunchIn) so the two lanes join without a jump.</li>
@@ -36,10 +36,9 @@ public final class FastLane {
         }
     }
 
-    /** Must match render-svc: Transitions.jsx OVERLAP/TRANSITION_FRAMES, LongForm CHAPTER/OUTRO frames. */
+    /** Must match render-svc: Transitions.jsx OVERLAP/TRANSITION_FRAMES, LongForm OUTRO frames. */
     static final int OVERLAP_FRAMES = 10;
     static final int TRANSITION_FRAMES = 20;
-    static final int CHAPTER_FRAMES = 105;
     static final int OUTRO_FRAMES = 15;
     /** Gaps shorter than this between two designed ranges are drawn by Remotion too (fewer joins). */
     static final int MERGE_GAP = 24;
@@ -86,10 +85,6 @@ public final class FastLane {
             if (i > 0 && shot.transition() != null && !"cut".equals(shot.transition())) {
                 windows.add(new int[] {start, start + TRANSITION_FRAMES});
             }
-        }
-        if (edl.chapters() != null) {
-            edl.chapters().stream().skip(1)
-                    .forEach(c -> windows.add(new int[] {frame(c.start(), fps), frame(c.start(), fps) + CHAPTER_FRAMES}));
         }
         if (edl.overlays() != null) {
             edl.overlays().forEach(o -> windows.add(new int[] {frame(o.start(), fps), frame(o.end(), fps)}));

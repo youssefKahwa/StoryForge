@@ -105,6 +105,9 @@ public class PackageStage implements StageWorker {
                     + ", one dramatic focal subject on the right, strong contrast, empty dark area on the left",
                     style.negativePrompt(), context.run().id() * 100 + n, RenderProvider.THUMB_WIDTH,
                     RenderProvider.THUMB_HEIGHT, "thumbnail", "thumbnail " + n), background);
+            if (style.inked()) {
+                com.storyforge.orchestrator.provider.image.InkPalette.apply(background);
+            }
         } catch (RuntimeException e) {
             log.warn("Run {} thumbnail {} background failed, using a frame from the video: {}", context.run().id(),
                     n, e.getMessage());

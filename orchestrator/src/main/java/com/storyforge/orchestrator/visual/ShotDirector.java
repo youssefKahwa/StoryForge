@@ -2,8 +2,8 @@ package com.storyforge.orchestrator.visual;
 
 import com.storyforge.orchestrator.format.FormatDefinition;
 import com.storyforge.orchestrator.model.Alignment;
+import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Overlay;
-import com.storyforge.orchestrator.model.RealMedia;
 import com.storyforge.orchestrator.model.Scene;
 import com.storyforge.orchestrator.model.ShotDirection;
 import com.storyforge.orchestrator.model.ShotDirection.OverlayDraft;
@@ -38,24 +38,20 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class ShotDirector {
 
-    public record Result(ShotList shots, List<Overlay> overlays, VisualBible bible, Map<String, RealMedia> realMedia) {
+    public record Result(ShotList shots, List<Overlay> overlays, VisualBible bible) {
     }
 
     /** Directed prompts of earlier runs of this video, keyed by scene, shot index and scene text. */
-    public record Memory(int salt, VisualBible bible, Map<String, String> prompts, List<OverlayDraft> overlays,
-                         Map<String, RealMedia> real) {
+    public record Memory(int salt, VisualBible bible, Map<String, String> prompts, List<OverlayDraft> overlays) {
     }
 
-    private static final double MAX_REAL_SHARE = 0.5;
     private static final int PARALLEL_CHUNKS = 3;
-    private static final int MAX_MAPS = 2;
-    private static final double MIN_MAP_GAP_SECONDS = 60;
 
     public static final String MEMORY = "prompt_memory.json";
 
     private static final Logger log = LoggerFactory.getLogger(ShotDirector.class);
-    private static final double MIN_OVERLAY_GAP_SECONDS = 20;
-    private static final double SECONDS_PER_OVERLAY = 40;
+    private static final double MIN_OVERLAY_GAP_SECONDS = 45;
+    private static final double SECONDS_PER_OVERLAY = 90;
 
     private final LlmRouter llm;
     private final JsonMapper json;
@@ -74,7 +70,7 @@ public class ShotDirector {
     public Result direct(StageContext context, String topic, List<Scene> scenes, Alignment alignment, ShotList plan,
                          FormatDefinition.Style style) {
         if (!enabled) {
-            return new Result(plan, List.of(), VisualBible.empty(), Map.of());
+            return new Result(plan, List.of(), VisualBible.empty());
         }
         Memory memory = context.files().readRoot(MEMORY, Memory.class)
                 .filter(m -> m.salt() == context.run().cacheSalt() && m.bible() != null).orElse(null);
@@ -84,11 +80,12 @@ public class ShotDirector {
         } else {
             try {
                 bible = llm.json(context, Stage.VISUAL_PLAN, "direct_bible", Map.of("topic", topic,
-                        "art_direction", style.artDirection(), "narration", narration(scenes)), VisualBible.class);
+                        "art_direction", style.artDirection(), "story", story(context),
+                        "narration", narration(scenes)), VisualBible.class);
             } catch (LlmException e) {
                 log.warn("Run {}: visual bible failed, keeping rule-based prompts: {}", context.run().id(),
                         e.getMessage());
-                return new Result(plan, List.of(), VisualBible.empty(), Map.of());
+                return new Result(plan, List.of(), VisualBible.empty());
             }
         }
         Map<String, Scene> sceneById = scenes.stream().collect(Collectors.toMap(Scene::id, Function.identity()));
@@ -97,16 +94,11 @@ public class ShotDirector {
         Map<String, String> prompts = new HashMap<>();
         List<OverlayDraft> drafts = new ArrayList<>();
         Set<String> rememberedIds = new HashSet<>();
-        Map<String, RealMedia> rememberedReal = memory == null || memory.real() == null ? Map.of() : memory.real();
-        Map<String, RealMedia> real = new HashMap<>();
         for (Shot shot : plan.shots()) {
             String known = remembered.get(keys.get(shot.id()));
             if (!shot.graphic() && known != null) {
                 prompts.put(shot.id(), known);
                 rememberedIds.add(shot.id());
-                if (rememberedReal.containsKey(keys.get(shot.id()))) {
-                    real.put(shot.id(), rememberedReal.get(keys.get(shot.id())));
-                }
             }
         }
         if (memory != null && memory.overlays() != null) {
@@ -138,12 +130,7 @@ public class ShotDirector {
                 ShotDirection direction = direction(directions.get(c));
                 if (direction.shots() != null) {
                     direction.shots().stream().filter(p -> p.id() != null && p.prompt() != null
-                            && !p.prompt().isBlank()).forEach(p -> {
-                                prompts.put(p.id(), p.prompt().strip());
-                                if (p.real() != null && p.real().valid()) {
-                                    real.put(p.id(), new RealMedia(p.real().kind(), p.real().query().strip()));
-                                }
-                            });
+                            && !p.prompt().isBlank()).forEach(p -> prompts.put(p.id(), p.prompt().strip()));
                 }
                 if (direction.overlays() != null) {
                     drafts.addAll(direction.overlays());
@@ -155,18 +142,14 @@ public class ShotDirector {
         }
         Map<String, String> nextMemory = new HashMap<>(remembered);
         prompts.forEach((id, prompt) -> nextMemory.put(keys.get(id), prompt));
-        Map<String, RealMedia> nextReal = new HashMap<>(rememberedReal);
-        real.forEach((id, media) -> nextReal.put(keys.get(id), media));
-        context.files().writeRoot(MEMORY, new Memory(context.run().cacheSalt(), bible, nextMemory, drafts, nextReal));
-        limitMaps(real, plan, scenes);
-        capRealShare(real, plan);
+        context.files().writeRoot(MEMORY, new Memory(context.run().cacheSalt(), bible, nextMemory, drafts));
         List<Shot> directed = plan.shots().stream().map(shot -> prompts.containsKey(shot.id())
                 ? withPrompt(shot, style.promptPrefix() + ", " + prompts.get(shot.id()))
                 : shot).toList();
         log.info("Run {}: directed {} images ({} remembered), {} overlay draft(s)", context.run().id(),
                 prompts.size(), rememberedIds.size(), drafts.size());
         ShotList shots = new ShotList(plan.durationSec(), directed);
-        return new Result(shots, overlays(drafts, shots, scenes), bible, real);
+        return new Result(shots, overlays(drafts, shots, scenes), bible);
     }
 
     private static ShotDirection direction(java.util.concurrent.Future<ShotDirection> future) {
@@ -181,43 +164,6 @@ public class ShotDirector {
             }
             throw new LlmException(String.valueOf(e.getCause()), e.getCause());
         }
-    }
-
-    /** Globe maps: only where the narration names the place, at most two per video, a minute apart. */
-    static void limitMaps(Map<String, RealMedia> real, ShotList plan, List<Scene> scenes) {
-        String corpus = " " + normalize(scenes.stream().map(Scene::narration).filter(n -> n != null)
-                .collect(Collectors.joining(" "))) + " ";
-        double last = -1000;
-        int kept = 0;
-        for (Shot shot : plan.shots()) {
-            RealMedia media = real.get(shot.id());
-            if (media == null || !RealMedia.MAP.equals(media.kind())) {
-                continue;
-            }
-            boolean ok = kept < MAX_MAPS && shot.start() - last >= MIN_MAP_GAP_SECONDS
-                    && said(corpus, media.query().split(",")[0]);
-            if (ok) {
-                kept++;
-                last = shot.start();
-            } else {
-                real.remove(shot.id());
-            }
-        }
-    }
-
-    /** Keeps at most half of the pictures real, spread evenly, so the illustrated style still carries the film. */
-    static void capRealShare(Map<String, RealMedia> real, ShotList plan) {
-        long pictures = plan.shots().stream().filter(s -> !s.graphic()).count();
-        int max = (int) Math.floor(pictures * MAX_REAL_SHARE);
-        if (real.size() <= max) {
-            return;
-        }
-        List<String> ordered = plan.shots().stream().map(Shot::id).filter(real::containsKey).toList();
-        Set<String> keep = new HashSet<>();
-        for (int i = 0; i < max; i++) {
-            keep.add(ordered.get((int) ((long) i * ordered.size() / max)));
-        }
-        real.keySet().retainAll(keep);
     }
 
     /** Stable key per shot: same scene, same position in the scene and same scene text means the same picture. */
@@ -256,13 +202,6 @@ public class ShotDirector {
                         continue;
                     }
                     seconds = 4.5;
-                }
-                case Overlay.QUOTE -> {
-                    int words = title.split("\\s+").length;
-                    if (words < 4 || words > 35 || !said(corpus, title)) {
-                        continue;
-                    }
-                    seconds = Math.max(4, Math.min(9, shot.duration()));
                 }
                 case Overlay.YEAR -> {
                     if (!title.matches("\\d{3,4}s?") || !said(corpus, title)) {
@@ -317,6 +256,25 @@ public class ShotDirector {
         return alignment.words().stream()
                 .filter(w -> (w.start() + w.end()) / 2 >= shot.start() && (w.start() + w.end()) / 2 < shot.end())
                 .map(Alignment.Word::text).collect(Collectors.joining(" ")).replace("\"", "'");
+    }
+
+    /** What the video hangs on, so the blue things are the ones that matter to its question. */
+    private String story(StageContext context) {
+        if (!context.files().exists(Stage.OUTLINE, "outline.json")) {
+            return "(none)";
+        }
+        Outline.Spine spine = context.files().read(Stage.OUTLINE, "outline.json", Outline.class).spine();
+        if (spine == null) {
+            return "(none)";
+        }
+        Map<String, Object> view = new java.util.LinkedHashMap<>();
+        view.put("question", nullToEmpty(spine.question()));
+        view.put("idea", nullToEmpty(spine.idea()));
+        view.put("answer", nullToEmpty(spine.answer()));
+        if (spine.arc() != null) {
+            view.put("twist", nullToEmpty(spine.arc().twist()));
+        }
+        return json.writeValueAsString(view);
     }
 
     private static String narration(List<Scene> scenes) {

@@ -72,6 +72,6 @@ public class MusicPlanner {
         Map<String, SceneSpan> spans = in.alignment().scenes().stream()
                 .collect(Collectors.toMap(SceneSpan::sceneId, Function.identity(), (a, b) -> a));
         return SoundDesigner.music(in.scenes(), spans, in.alignment().durationSec(), in.library(), runId,
-                in.musicOffsetDb());
+                in.musicOffsetDb(), SoundDesigner.silences(in.scenes(), in.alignment()));
     }
 }

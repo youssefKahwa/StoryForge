@@ -18,21 +18,16 @@ import com.storyforge.orchestrator.settings.PreferencesService;
 import com.storyforge.orchestrator.stage.Stage;
 import com.storyforge.orchestrator.stage.StageBlockedException;
 import com.storyforge.orchestrator.stage.StageContext;
-import com.storyforge.orchestrator.visual.SceneDirector;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -43,15 +38,15 @@ import tools.jackson.core.type.TypeReference;
 
 /**
  * New pictures for the shots of a {@link PartChange} only. It starts from the finished list of pictures (the saved
- * version's) and replaces those shots: other film clips, animations, or clips first and animations where no other clip
+ * version's) and replaces those shots: other film clips, drawings, or clips first and drawings where no other clip
  * fits. A shot nothing else fits keeps its picture. Every other shot keeps its file, untouched.
  */
 @Component
 public class PartEditor {
 
     public static final String RESULT = "part_result.json";
-    /** A scene id that is a plain line of text, because Claude's drawing did not work. */
-    private static final String PLAIN_LINE = "line_";
+    /** Every try of every change draws from other noise. */
+    private static final int SEED_STEP = 104_729;
     private static final TypeReference<Map<String, List<FootageCut>>> CUTS = new TypeReference<>() { };
     private static final Logger log = LoggerFactory.getLogger(PartEditor.class);
 
@@ -60,15 +55,15 @@ public class PartEditor {
     }
 
     private final FilmClipFinder clipFinder;
-    private final SceneDirector sceneDirector;
+    private final Drawings drawings;
     private final FormatRegistry formats;
     private final PreferencesService preferences;
     private final StoryForgeProperties.Video video;
 
-    public PartEditor(FilmClipFinder clipFinder, SceneDirector sceneDirector, FormatRegistry formats,
+    public PartEditor(FilmClipFinder clipFinder, Drawings drawings, FormatRegistry formats,
                       PreferencesService preferences, StoryForgeProperties properties) {
         this.clipFinder = clipFinder;
-        this.sceneDirector = sceneDirector;
+        this.drawings = drawings;
         this.formats = formats;
         this.preferences = preferences;
         this.video = properties.video();
@@ -99,16 +94,13 @@ public class PartEditor {
         List<String> animations = new ArrayList<>();
         Set<String> gaps = chosen.stream().filter(id -> !replaced.containsKey(id))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        if (!gaps.isEmpty() && !PartChange.CLIPS.equals(part.look()) && sceneDirector.enabled()) {
-            SceneDirector.Again again = new SceneDirector.Again("_" + part.version() + "_" + part.attempt(),
-                    drawn(before.assets(), savedDir), ideas(before.assets(), id -> !chosen.contains(id)),
-                    refusedIdeas(before, part), part.note());
-            sceneDirector.direct(context, shots, gaps, formats.get(context.run().format()).style().promptPrefix(), again)
-                    .forEach((id, made) -> {
-                        if (made.ref().id().startsWith(PLAIN_LINE)) {
-                            return;
-                        }
-                        replaced.put(id, AssetsStage.sceneAsset(context, byId.get(id), made, video));
+        if (!gaps.isEmpty() && !PartChange.CLIPS.equals(part.look())) {
+            long seed = (long) SEED_STEP * (part.version() * 10L + part.attempt());
+            String note = part.note().isBlank() ? "" : ". " + part.note();
+            drawings.draw(context, gaps.stream().map(byId::get).filter(shot -> !shot.graphic() && shot.prompt() != null)
+                    .map(shot -> shot.withPrompt(shot.prompt() + note, shot.seed() + seed)).toList(),
+                    formats.get(context.run().format()).style()).forEach((id, asset) -> {
+                        replaced.put(id, asset);
                         animations.add(id);
                     });
         }
@@ -124,14 +116,6 @@ public class PartEditor {
                     putBack(files.root(), savedDir, asset);
                 }
             }
-            Map<String, String> scenes = drawn(before.assets(), savedDir);
-            scenes.putAll(drawn(assets, files.dir(Stage.ASSETS)));
-            Set<String> used = assets.stream().filter(a -> a.scene() != null).map(a -> a.scene().id())
-                    .collect(Collectors.toSet());
-            scenes.keySet().retainAll(used);
-            if (Files.isDirectory(files.path(Stage.ASSETS, SceneDirector.DIR))) {
-                SceneDirector.writeRegistry(files.path(Stage.ASSETS, SceneDirector.DIR), scenes);
-            }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -143,7 +127,7 @@ public class PartEditor {
                 .orElse(Map.of()), footage.cuts(), unchanged, assets));
         // Last: this file is what says the step is done.
         files.write(Stage.ASSETS, "assets.json", new AssetManifest(assets.stream().anyMatch(Asset::realistic), assets));
-        log.info("Run {}: part changed: {} shot(s) with other clips, {} animated, {} as before", context.run().id(),
+        log.info("Run {}: part changed: {} shot(s) with other clips, {} drawn, {} as before", context.run().id(),
                 footage.clips().size(), animations.size(), unchanged.size());
     }
 
@@ -157,34 +141,6 @@ public class PartEditor {
             }
         });
         out.keySet().retainAll(assets.stream().filter(asset -> "clip".equals(asset.media())).map(Asset::shotId).toList());
-        return out;
-    }
-
-    private static List<String> refusedIdeas(AssetManifest before, PartChange part) {
-        List<String> out = new ArrayList<>(ideas(before.assets(), part.shots()::contains));
-        out.addAll(part.refusedIdeas());
-        return out.stream().distinct().toList();
-    }
-
-    private static List<String> ideas(Collection<Asset> assets, java.util.function.Predicate<String> shot) {
-        return assets.stream().filter(a -> a.scene() != null && shot.test(a.shotId())).map(a -> a.scene().idea())
-                .filter(Objects::nonNull).filter(idea -> !idea.isBlank()).distinct().toList();
-    }
-
-    /** The code of the animations these pictures use: scene id -> code. */
-    private static Map<String, String> drawn(Collection<Asset> assets, Path assetsDir) {
-        Map<String, String> out = new LinkedHashMap<>();
-        for (Asset asset : assets) {
-            Path code = asset.scene() == null ? null
-                    : assetsDir.resolve(SceneDirector.DIR).resolve(asset.scene().id() + ".jsx");
-            if (code != null && Files.isRegularFile(code)) {
-                try {
-                    out.putIfAbsent(asset.scene().id(), Files.readString(code, StandardCharsets.UTF_8));
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            }
-        }
         return out;
     }
 
@@ -209,9 +165,8 @@ public class PartEditor {
         for (Asset asset : assets) {
             double length = Math.round(byId.get(asset.shotId()).duration() * 10) / 10.0;
             seconds.merge(AssetsStage.pictureType(asset), length, Double::sum);
-            if (chosen.contains(asset.shotId()) && asset.scene() != null) {
-                pictures.add(new FootageReport.Picture(asset.shotId(), length, asset.provider(),
-                        "Claude scene: " + asset.scene().idea()));
+            if (chosen.contains(asset.shotId()) && !"clip".equals(asset.media())) {
+                pictures.add(new FootageReport.Picture(asset.shotId(), length, asset.provider(), "part changed"));
             }
         }
         if (footage.moments().isEmpty()) {

@@ -17,9 +17,9 @@ class ShotDirectorTest {
 
     @Test
     void keepsOnlyOverlaysThatTheNarrationActuallySays() {
-        ShotList shots = new ShotList(120, List.of(
+        ShotList shots = new ShotList(400, List.of(
                 shot("shot_001", 0, 6), shot("shot_002", 25, 33), shot("shot_003", 50, 56),
-                shot("shot_004", 80, 86), shot("shot_005", 90, 96)));
+                shot("shot_004", 80, 86), shot("shot_005", 190, 196)));
         List<OverlayDraft> drafts = List.of(
                 new OverlayDraft("location", "shot_001", "Ural Mountains, USSR", "February 1959"),
                 new OverlayDraft("quote", "shot_002", "“we now know that snowmen exist”", "last diary entry"),
@@ -29,11 +29,9 @@ class ShotDirectorTest {
 
         List<Overlay> overlays = ShotDirector.overlays(drafts, shots, List.of(scene(NARRATION)));
 
-        assertThat(overlays).extracting(Overlay::kind).containsExactly("location", "quote", "year");
+        assertThat(overlays).extracting(Overlay::kind).containsExactly("location", "year");
         assertThat(overlays.get(0).subtitle()).isEqualTo("February 1959");
-        assertThat(overlays.get(1).title()).isEqualTo("we now know that snowmen exist");
-        assertThat(overlays.get(1).subtitle()).isEqualTo("last diary entry");
-        assertThat(overlays.get(2).subtitle()).isEmpty();
+        assertThat(overlays.get(1).subtitle()).isEmpty();
     }
 
     @Test
@@ -45,21 +43,6 @@ class ShotDirectorTest {
 
         assertThat(overlays).hasSize(1);
         assertThat(overlays.get(0).subtitle()).isEmpty();
-    }
-
-    @Test
-    void mapsOnlyForPlacesTheNarrationNamesAtMostTwoAMinuteApart() {
-        ShotList shots = new ShotList(200, List.of(shot("shot_001", 0, 6), shot("shot_002", 30, 36),
-                shot("shot_003", 80, 86), shot("shot_004", 150, 156)));
-        java.util.Map<String, com.storyforge.orchestrator.model.RealMedia> real = new java.util.HashMap<>(java.util.Map.of(
-                "shot_001", new com.storyforge.orchestrator.model.RealMedia("map", "Ural Mountains, Russia"),
-                "shot_002", new com.storyforge.orchestrator.model.RealMedia("map", "Ural Mountains, Russia"),
-                "shot_003", new com.storyforge.orchestrator.model.RealMedia("map", "Atlantis, Ocean"),
-                "shot_004", new com.storyforge.orchestrator.model.RealMedia("photo", "Dyatlov tent")));
-
-        ShotDirector.limitMaps(real, shots, List.of(scene(NARRATION)));
-
-        assertThat(real).containsOnlyKeys("shot_001", "shot_004");
     }
 
     private static Shot shot(String id, double start, double end) {

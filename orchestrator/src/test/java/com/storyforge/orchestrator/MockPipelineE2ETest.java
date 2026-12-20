@@ -228,13 +228,10 @@ class MockPipelineE2ETest {
         RunFiles files = artifacts.forRun(id);
         List<Overlay> overlays = files.read(Stage.VISUAL_PLAN, VisualPlanStage.OVERLAYS,
                 new TypeReference<List<Overlay>>() { });
-        List<Overlay> directed = overlays.stream()
-                .filter(o -> !Overlay.HEADLINE.equals(o.kind()) && !Overlay.CALLOUT.equals(o.kind())).toList();
-        assertThat(directed).extracting(Overlay::title).containsExactly("Shore");
-        assertThat(directed.get(0).subtitle()).isEqualTo("three in the morning");
-        // The script's on-screen line rides on the film as a headline (no full-screen card since V6).
-        assertThat(overlays).filteredOn(o -> Overlay.HEADLINE.equals(o.kind())).extracting(Overlay::title)
-                .contains("A different hand");
+        assertThat(overlays).filteredOn(o -> Overlay.LOCATION.equals(o.kind())).extracting(Overlay::title)
+                .containsExactly("Shore");
+        assertThat(overlays).extracting(Overlay::kind).isSubsetOf(Overlay.QUESTION, Overlay.NAME, Overlay.LOCATION,
+                Overlay.YEAR);
         ShotList shots = files.read(Stage.VISUAL_PLAN, VisualPlanStage.SHOTLIST, ShotList.class);
         assertThat(shots.shots().get(0).prompt()).contains("lighthouse beam going out");
         assertThat(files.readText(Stage.ASSEMBLE, "edl.json")).contains("\"overlays\"", "Shore");
@@ -301,13 +298,13 @@ class MockPipelineE2ETest {
         assertThatThrownBy(() -> parts.change(id, "shot_001", "shot_002", "nicer", null))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        parts.change(id, "shot_002", "shot_001", "auto", "closer");
+        parts.change(id, "shot_002", "shot_001", "clips", "closer");
         assertThat(runs.get(id).getStatus()).isEqualTo(RunStatus.QUEUED);
         assertThatThrownBy(() -> parts.back(id)).isInstanceOf(IllegalStateException.class);
         assertThat(runs.claimNextQueued()).contains(id);
         engine.execute(id);
 
-        // The mock profile has no film footage and no animations: nothing can replace the pictures.
+        // The mock profile has no film footage: no other clip can replace the pictures.
         assertThat(runs.get(id).getStatus()).isEqualTo(RunStatus.BLOCKED);
         assertThat(runs.get(id).getStatusReason()).contains("Nothing else fitted");
         assertThatThrownBy(() -> parts.keep(id)).isInstanceOf(IllegalStateException.class);

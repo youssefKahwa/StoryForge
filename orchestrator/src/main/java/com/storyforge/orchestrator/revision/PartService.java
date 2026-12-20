@@ -95,6 +95,13 @@ public class PartService {
         return out;
     }
 
+    /** Made before the drawings: it has animations, a host, maps or text cards the app no longer makes. */
+    static boolean oldStyle(RunFiles files) {
+        return files.read(Stage.ASSETS, "assets.json", AssetManifest.class).assets().stream()
+                .anyMatch(asset -> asset.scene() != null || List.of("host", "map", "scene").contains(
+                        String.valueOf(asset.media())));
+    }
+
     private static String sceneId(Asset asset) {
         return asset == null || asset.scene() == null ? null : asset.scene().id();
     }
@@ -131,6 +138,10 @@ public class PartService {
             throw new IllegalStateException("The video is not finished yet");
         }
         checkLook(look);
+        if (oldStyle(files)) {
+            throw new IllegalStateException("This video was made in the old style. Its parts can't be changed any more, "
+                    + "but you can still watch, download and publish it");
+        }
         ShotList shots = files.read(Stage.VISUAL_PLAN, VisualPlanStage.SHOTLIST, ShotList.class);
         List<Part> chosen = interval(parts(shots, files.read(Stage.ASSETS, "assets.json", AssetManifest.class)),
                 first, last);
