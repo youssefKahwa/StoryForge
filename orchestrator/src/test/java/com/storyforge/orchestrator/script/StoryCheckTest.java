@@ -176,6 +176,24 @@ class StoryCheckTest {
     }
 
     @Test
+    void aNameGivenToSomeoneAlreadyDescribedIsAnIntroduction() {
+        Outline.Person host = new Outline.Person("Christof", "the man in the control room", "scene_2", false,
+                List.of("control"));
+        String described = SCENES.replace("It's a light.", "A man sits in a control room.");
+
+        assertThat(flags(OPENING + MEET + described.replace("He asks her where", "She smiles. His name is *Christof*. "
+                + "He asks her where") + ENDING + ANSWER, host)).isEmpty();
+        singleMajor(flags(OPENING + MEET + SCENES.replace("He asks her where", "She smiles. His name is Christof. "
+                + "He asks her where") + ENDING + ANSWER, host), "04", "Christof is named without being introduced");
+    }
+
+    @Test
+    void theNarratorDoesNotAnnounceWhatTheFilmLetsUsHear() {
+        singleMajor(flags(OPENING + MEET + SCENES.replace("She says it broke down.", "She says it broke down. She looks "
+                + "up, and she cries *out*.") + ENDING + ANSWER), "04", "announces what the film");
+    }
+
+    @Test
     void scenesThatAreOnlyReportedFailTheRound() {
         String described = "The house stands at the end of the road and the snow keeps falling on it. ".repeat(25);
         String told = "Irene asks him where the girl is. Nobody comes here in the cold winter, so he shrugs. ".repeat(25);

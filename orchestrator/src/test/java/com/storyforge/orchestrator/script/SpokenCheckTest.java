@@ -104,7 +104,8 @@ class SpokenCheckTest {
                 ## SCENE 01 | beat: b | duration_target: 30s
                 [TONE: neutral]
                 He hasn't slept in six months. He works a dull job in an office. He fills his flat with catalogue \
-                furniture. He goes to support groups for diseases he does not have. Marla shows up at the groups.
+                furniture. He goes to support groups for diseases he does not have. Marla shows up at the groups. \
+                She smokes all the way through every meeting. He stares at her all evening. He goes home to his empty flat.
                 """;
         assertThat(SpokenCheck.check(SfmParser.parse(list)).flags())
                 .anySatisfy(flag -> {

@@ -1,5 +1,5 @@
 ---
-version: 3.1.0
+version: 3.2.0
 tier: writer
 ---
 ## system
@@ -43,6 +43,8 @@ How to revise:
   row. No colons, semicolons, brackets or asides between commas. Numbers as they are said.
 - Never use: "here's the thing", "let that sink in", "and honestly?", "plot twist", "everything changes", "it's not just X,
   it's Y", furthermore, profound, delve, testament. No three adjectives or ideas in a row for rhythm.
+- Short plain sentences are fine. Never glue two of them together with "so", "but" or "because" when one does not
+  really follow from the other, and never add a "he says" that says nothing.
 - Scenes that were not flagged and read well stay as they are, word for word.
 - Keep every SCENE block, its id, its beat and the order. Only when a flag says a part is missing, add a block for it
   in its place, with a new id. Keep the @film lines (2 or 3 in the whole script), the @claims lines (update them if you

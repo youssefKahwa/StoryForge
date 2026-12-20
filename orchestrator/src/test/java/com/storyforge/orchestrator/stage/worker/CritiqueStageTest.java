@@ -31,6 +31,16 @@ class CritiqueStageTest {
     }
 
     @Test
+    void measuredFaultsCountBeforeTheCriticsList() {
+        // Run 33: the rewrite fixed the measured faults, and the critic, who lists new ones every round, sank it.
+        var draft = new CritiqueStage.Version("a", List.of(), critique(8.6, true, major("one")), 3);
+        var rewrite = new CritiqueStage.Version("b", List.of(), critique(8.6, true, major("two"), major("three")), 0);
+
+        assertThat(CritiqueStage.better(rewrite, draft)).isTrue();
+        assertThat(CritiqueStage.better(draft, rewrite)).isFalse();
+    }
+
+    @Test
     void theLengthFlagAndResolvedFlagsDoNotCountAsMajorProblems() {
         Critique tooLong = critique(8.0, false,
                 new Flag("all", "major", "Script runs about 1100s when narrated; the target is 1000s.", false),

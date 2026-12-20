@@ -35,7 +35,7 @@ public final class StoryCheck {
             + "|whispers?|begs?|refuses?|admits?|orders?|explains?|insists?|warns?|promises?|agrees?|swears?|confess(?:es)?"
             + "|demands?|den(?:y|ies)|questions)\\b", Pattern.CASE_INSENSITIVE);
     /** Scenes are lived in, not reported: people talk in them. The calm narrator needs less of it than a retelling. */
-    static final double TALK_PER_100_WORDS = 1.5;
+    static final double TALK_PER_100_WORDS = 1.2;
     /** A shorter text says nothing about the rhythm. */
     private static final int TALK_FROM_WORDS = 300;
     /** "Remember this", "keep that in your head", "watch closely": said to the viewer, at the start of a sentence. */
@@ -58,6 +58,11 @@ public final class StoryCheck {
     /** An introduction is in the sentence that first names someone, the one before it or the two after it. */
     private static final int MEET_BEFORE = 1;
     private static final int MEET_AFTER = 2;
+    /** Someone already on screen gets a name: "His name is Christof", "It's Sylvia". They were described before it. */
+    private static final String NAMING = "\\b(?:name is|name's|it's|is called|calls (?:him|her)self)\\s+";
+    /** The narrator says what the film is about to let us hear. */
+    private static final Pattern ANNOUNCED = Pattern.compile("\\b(?:shouts?|screams?|yells?|cries|calls) ?(?:out)?[.!]$",
+            Pattern.CASE_INSENSITIVE);
     static final Pattern DETOUR = Pattern.compile("\\b(?:fair warning|this (?:one|video) is (?:long|dense)"
             + "|fans|critics|commentators|people (?:call|see) \\w+ (?:as )?(?:an? |the (?:ultimate|perfect|greatest|worst))"
             + "|manosphere|far-right|alt-right|right-wing"
@@ -178,6 +183,14 @@ public final class StoryCheck {
     }
 
     private static void filmMoments(List<Scene> scenes, Outline outline, List<Flag> flags) {
+        for (Scene scene : scenes) {
+            List<String> said = SpokenCheck.sentences(text(scene));
+            String last = said.isEmpty() ? "" : said.get(said.size() - 1).replace("*", "").strip();
+            if (scene.film() != null && ANNOUNCED.matcher(last).find()) {
+                flags.add(new Flag(scene.id(), "major", "The narrator announces what the film then lets us hear: \""
+                        + shorten(last) + "\". Stop one step earlier and let the film do it.", false));
+            }
+        }
         long planned = outline.spine().speaks() == null ? 0 : outline.spine().speaks().size();
         long found = scenes.stream().filter(scene -> scene.film() != null).count();
         if (found < Math.min(2, planned)) {
@@ -226,7 +239,12 @@ public final class StoryCheck {
                 if (!says(lines.get(i).text(), List.of(person.name()))) {
                     continue;
                 }
-                String around = lines.subList(Math.max(0, i - MEET_BEFORE), Math.min(lines.size(), i + MEET_AFTER + 1))
+                int from = Math.max(0, i - MEET_BEFORE);
+                if (Pattern.compile(NAMING + Pattern.quote(person.name().strip()), Pattern.CASE_INSENSITIVE)
+                        .matcher(lines.get(i).text().replace('\u2019', '\'').replace("*", "")).find()) {
+                    from = sceneBefore(lines.stream().map(Line::scene).toList(), i);
+                }
+                String around = lines.subList(from, Math.min(lines.size(), i + MEET_AFTER + 1))
                         .stream().map(Line::text).collect(Collectors.joining(" "));
                 if (!says(around, person.keywords())) {
                     flags.add(new Flag(lines.get(i).scene(), "major", person.name() + " is named without being "
@@ -236,6 +254,12 @@ public final class StoryCheck {
                 break;
             }
         }
+    }
+
+    /** The first line of the scene before the one this line is in. */
+    private static int sceneBefore(List<String> sceneOfLine, int line) {
+        int first = sceneOfLine.indexOf(sceneOfLine.get(line));
+        return first == 0 ? 0 : sceneOfLine.indexOf(sceneOfLine.get(first - 1));
     }
 
     private static boolean blank(List<String> words) {

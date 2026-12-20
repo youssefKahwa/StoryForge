@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -32,7 +33,8 @@ public class CritiqueStage implements StageWorker {
 
     private static final Logger log = LoggerFactory.getLogger(CritiqueStage.class);
 
-    private record Version(String markup, List<Scene> scenes, Critique critique) {
+    /** @param faults major findings of the measured checks, which judge every version alike; the critic does not. */
+    record Version(String markup, List<Scene> scenes, Critique critique, long faults) {
     }
 
     public record Correction(String scene, String old, @JsonProperty("new") String fixed, String why) {
@@ -112,8 +114,9 @@ public class CritiqueStage implements StageWorker {
             critique = critique.withSpoken(told.flags(), told.hasMajor());
             log.info("Run {} critique round {}: spoken check {} ({} flags), story check {} flag(s)", context.run().id(),
                     round, spoken.stats(), spoken.flags().size(), told.flags().size());
-            Version version = new Version(markup, scenes, critique);
-            if (best == null || better(critique, best.critique())) {
+            Version version = new Version(markup, scenes, critique, Stream.concat(spoken.flags().stream(),
+                    told.flags().stream()).filter(flag -> "major".equals(flag.severity())).count());
+            if (best == null || better(version, best)) {
                 best = version;
             }
             if (critique.passed() || round == maxRewrites) {
@@ -201,7 +204,7 @@ public class CritiqueStage implements StageWorker {
                         correction.fixed(), correction.why());
                 markup = next;
             }
-            return new Version(markup, SfmParser.parse(markup), best.critique());
+            return new Version(markup, SfmParser.parse(markup), best.critique(), best.faults());
         } catch (RuntimeException e) {
             log.warn("Run {}: the script was not checked against the film: {}", context.run().id(), e.getMessage());
             return best;
@@ -263,7 +266,7 @@ public class CritiqueStage implements StageWorker {
             List<Scene> scenes = SfmParser.parse(cleaned);
             log.info("Run {}: extra asks removed from the last scene", context.run().id());
             return new Version(cleaned, scenes, best.critique().withLength(wordCount(scenes),
-                    estimatedSeconds(scenes, wordsPerMinute), targetSeconds, tolerance, wordsPerMinute));
+                    estimatedSeconds(scenes, wordsPerMinute), targetSeconds, tolerance, wordsPerMinute), best.faults());
         } catch (SfmParseException e) {
             log.warn("Ending clean-up produced invalid markup, kept the script as it was: {}", e.getMessage());
             return best;
@@ -291,7 +294,7 @@ public class CritiqueStage implements StageWorker {
                         context.run().id());
             } else if (after < before) {
                 log.info("Run {} trimmed script from {} to {} words", context.run().id(), words, critique.words());
-                return new Version(markup, scenes, critique);
+                return new Version(markup, scenes, critique, best.faults());
             }
         } catch (SfmParseException e) {
             log.warn("Trim produced invalid markup, keeping previous version: {}", e.getMessage());
@@ -313,6 +316,12 @@ public class CritiqueStage implements StageWorker {
 
     static int wordCount(List<Scene> scenes) {
         return scenes.stream().mapToInt(scene -> scene.words().size()).sum();
+    }
+
+    /** Fewer measured faults win; the critic names new ones every round, so its list only decides between equals. */
+    static boolean better(Version candidate, Version current) {
+        return candidate.faults() != current.faults() ? candidate.faults() < current.faults()
+                : better(candidate.critique(), current.critique());
     }
 
     /**

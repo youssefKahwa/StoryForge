@@ -58,7 +58,7 @@ public final class SpokenCheck {
      * this rule could not tell the story script from the list one; the critic's story_drive and scenes_not_summary
      * scores judge that.
      */
-    static final int LIST_RUN = 5;
+    static final int LIST_RUN = 8;
     /** Sentences this short are punches or a montage ("The gas line. The father who left."), not list items. */
     private static final int PUNCH_WORDS = 5;
     private static final Pattern REACTION = Pattern.compile("\\b(?:i|i'm|i'd|i've|we|we're|us|our)\\b|\\*",
