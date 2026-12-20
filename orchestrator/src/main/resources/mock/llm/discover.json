@@ -8,7 +8,7 @@
     { "title": "Two Hands, One Logbook", "angle": "Follow the handwriting evidence", "whyOriginal": "Evidence-led instead of rumour-led" },
     { "title": "How the Legend Grew", "angle": "Separate the myth from the record", "whyOriginal": "Myth-busting frame" }
   ],
-  "suggestedFormat": "GREAT_STORIES",
+  "suggestedFormat": "FILM_QUESTION",
   "suggestedMinutes": 12,
   "cautions": ["Mock caution: treat family accounts as contested"]
 }

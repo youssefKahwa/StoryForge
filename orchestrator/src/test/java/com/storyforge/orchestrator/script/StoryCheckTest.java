@@ -82,90 +82,108 @@ class StoryCheckTest {
                 + text + "\n";
     }
 
-    private static Outline plants(Outline.Plant... plants) {
-        return new Outline(1000, List.of(), new Outline.Spine(null, List.of(plants), List.of(), 0));
+    private static final String BIG_QUESTION = "Would you rather be happy, or know the truth?";
+
+    private static Outline shaped(Outline.Person... people) {
+        return new Outline(600, List.of(), new Outline.Spine(null, List.of(), List.of(), 0, List.of(people), null,
+                BIG_QUESTION, "nobody checks a happy life", "he opens the door", null,
+                List.of(new Outline.Speak("scene_1", "the host says his name", 4),
+                        new Outline.Speak("scene_2", "the door shuts", 5))));
+    }
+
+    /** The first minute the owner approved, then the rest of the shape. */
+    private static final String OPENING = scene("01", "question", "Would you rather be happy, or know the truth? Most people "
+            + "say the truth. It's an easy thing to say when nobody's taking anything away from you. Do you plug in?");
+    private static final String MEET = scene("02", "meet", "Meet Truman. He sells insurance in a pretty little town by the sea. "
+            + "He has never left the island. This is The Truman Show. Then one day, something falls out of the sky.");
+    private static final String SCENES = scene("03", "scene_1", "It's a light. Truman looks at it. Then he looks up, at a sky "
+            + "with nothing in it. And then he goes to work. Because what else do you do?") + "@film: the host says his name, 4s\n"
+            + scene("04", "scene_2", "He asks her where the bus is. She says it broke down.") + "@film: the door shuts, 5s\n";
+    private static final String ENDING = scene("05", "ending", "He bows, and he walks out.");
+    private static final String ANSWER = scene("06", "answer", "He had a perfect life, and he left it. Maybe you'd stay, and "
+            + "maybe you'd be right. So would you rather be happy, or know?");
+
+    private static List<Flag> flags(String script, Outline.Person... people) {
+        return StoryCheck.check(SfmParser.parse(script), shaped(people), "The Truman Show (1998)").flags();
+    }
+
+    private static void singleMajor(List<Flag> flags, String scene, String issue) {
+        assertThat(flags).singleElement().satisfies(flag -> {
+            assertThat(flag.severity()).isEqualTo("major");
+            assertThat(flag.sceneId()).isEqualTo(scene);
+            assertThat(flag.issue()).contains(issue);
+        });
     }
 
     @Test
-    void aDetailIsPointedAtBeforeTheTwistAndExplainedAfterIt() {
-        Outline.Plant lamp = new Outline.Plant("the warm lamp", "part_1", "part_3", List.of("lamp"), "she never left");
-        Outline.Plant key = new Outline.Plant("the key on his neck", "part_2", "part_3", List.of("key"), null);
-        Outline.Plant unnamed = new Outline.Plant("no keywords", "part_2", "part_3");
-        String before = scene("01", "part_1", "Most people missed this.")
-                + scene("02", "part_1", "The lamps are still warm. Keep that in your head, we'll need it.")
-                + scene("03", "part_2", "He locks the door. Focus with me on that key.");
-        String reveal = scene("04", "part_3", "The lamp? She never left the house.");
-
-        assertThat(StoryCheck.check(SfmParser.parse(before + reveal), plants(lamp, unnamed)).flags()).isEmpty();
-        assertThat(StoryCheck.check(SfmParser.parse(before + reveal), plants(lamp, key)).flags()).singleElement()
-                .satisfies(f -> {
-                    assertThat(f.severity()).isEqualTo("major");
-                    assertThat(f.issue()).contains("the key on his neck").contains("never explained");
-                });
-        Outline.Plant plate = new Outline.Plant("the third plate", "part_2", "part_3", List.of("plate"), null);
-        assertThat(StoryCheck.check(SfmParser.parse(before + scene("04", "part_3", "The plate was hers.")), plants(plate))
-                .flags()).singleElement().satisfies(f -> assertThat(f.issue()).contains("never pointed at"));
-        // A script that stops before the twist has nothing to explain yet.
-        assertThat(StoryCheck.check(SfmParser.parse(before), plants(lamp, key)).flags()).isEmpty();
+    void theShapeTheOwnerApprovedPasses() {
+        assertThat(flags(OPENING + MEET + SCENES + ENDING + ANSWER, new Outline.Person("Truman", "he sells insurance", "meet",
+                true, List.of("insurance")))).isEmpty();
     }
 
-    private static Outline people(Outline.Message message, Outline.Person... people) {
-        return new Outline(1000, List.of(), new Outline.Spine(null, List.of(new Outline.Plant("c", "part_1", "part_3")),
-                List.of(), 0, List.of(people), message));
+    @Test
+    void theBigQuestionOpensTheVideoAndTheFilmIsNamed() {
+        singleMajor(flags(scene("01", "question", "There once was a machine. Do you plug in?") + MEET + SCENES + ENDING + ANSWER),
+                "01", "must open on its big question");
+        singleMajor(flags(OPENING + MEET.replace("This is The Truman Show. ", "") + SCENES + ENDING + ANSWER), "02",
+                "not named");
+        // A topic that is no film's name, or one with a number in it, is not looked for.
+        assertThat(StoryCheck.filmName("The Truman Show (1998)")).isEqualTo("the truman show");
+        assertThat(StoryCheck.filmName("Her - a love story")).isEqualTo("her");
+        assertThat(StoryCheck.filmName("2001: A Space Odyssey")).isNull();
+        assertThat(StoryCheck.filmName("The man who sold the same tower two times in Paris")).isNull();
+    }
+
+    @Test
+    void theNarratorNeverPointsAtADetailBeforeTheEnding() {
+        for (String line : List.of("Keep that light in your head, we'll need it.", "Remember that sky.", "So watch closely.",
+                "This one matters later.", "You\u2019ll see why.", "And look closely at his hands.", "Trust me on this.")) {
+            singleMajor(flags(OPENING + MEET + SCENES.replace("Truman looks at it.", line) + ENDING + ANSWER), "03",
+                    "Points at a detail");
+        }
+        // People in the story may remember, look and pay attention; and the answer may come back to a detail.
+        assertThat(flags(OPENING + MEET + SCENES.replace("Truman looks at it.", "He can't remember the way. He tells her to "
+                + "keep the dog. She says he never pays attention.") + ENDING
+                + ANSWER.replace("He had", "Remember the light? He had"))).isEmpty();
+    }
+
+    @Test
+    void theFilmSpeaksTwoOrThreeTimes() {
+        String silent = SCENES.replace("@film: the host says his name, 4s\n", "");
+        singleMajor(flags(OPENING + MEET + silent + ENDING + ANSWER), "all", "\"@film: the host says his name, 4s\" (beat "
+                + "scene_1)");
+        String line = "@film: a door, 3s\n";
+        singleMajor(flags(OPENING + MEET + line + SCENES + ENDING + line + ANSWER), "all", "4 film moments");
+    }
+
+    @Test
+    void theRealEndingIsToldAndTheViewerDecides() {
+        singleMajor(flags(OPENING + MEET + SCENES + ANSWER), "06", "real ending is missing");
+        singleMajor(flags(OPENING + MEET + SCENES + ENDING), "05", "must end on the film's answer");
+        singleMajor(flags(OPENING + MEET + SCENES + ENDING + ANSWER.replace("So would you rather be happy, or know?",
+                "That is the film. He was free. The end. Good night.")), "06", "hand the question back");
     }
 
     @Test
     void aPersonIsIntroducedWhereTheStoryFirstNamesThem() {
-        Outline outline = people(null,
-                new Outline.Person("Teddy", "a US marshal who lost his wife", "part_1", true, List.of("marshal")),
-                new Outline.Person("Chuck", "his new partner", "part_1", true, List.of("partner")),
-                new Outline.Person("Nobody", "never in the script", "part_2", false, List.of("guard")));
-        String intro = scene("01", "part_1", "Teddy lands on an island.");
+        Outline.Person marlon = new Outline.Person("Marlon", "his best friend since school", "scene_2", false,
+                List.of("friend"));
 
-        assertThat(StoryCheck.check(SfmParser.parse(intro + scene("02", "part_1", "Meet Teddy. Teddy is a US marshal. He is "
-                + "seasick. A man lights his cigarette. His name is Chuck, and he's the new partner.")), outline).flags())
-                .isEmpty();
-        // Run 265: "So Chuck hands him one", before anyone said who Chuck is.
-        assertThat(StoryCheck.check(SfmParser.parse(intro + scene("02", "part_1", "Meet Teddy. Teddy is a US marshal. He is "
-                + "seasick. He pats his pockets. So Chuck hands him one. They smoke. The island appears. They land.")
-                + scene("03", "part_2", "His partner waits.")), outline).flags()).singleElement().satisfies(f -> {
-                    assertThat(f.severity()).isEqualTo("major");
-                    assertThat(f.sceneId()).isEqualTo("02");
-                    assertThat(f.issue()).startsWith("Chuck is named without being introduced").contains("his new partner");
-                });
+        singleMajor(flags(OPENING + MEET + SCENES.replace("He asks her where", "So Marlon brings beer. They sit down. He asks her "
+                + "where") + ENDING + ANSWER, marlon), "04", "Marlon is named without being introduced");
+        assertThat(flags(OPENING + MEET + SCENES.replace("He asks her where", "So Marlon, his best friend, brings beer. He asks "
+                + "her where") + ENDING + ANSWER, marlon)).isEmpty();
     }
 
     @Test
-    void theEndSaysWhatTheStoryWantsToTellUs() {
-        Outline outline = people(new Outline.Message("guilt we don't face builds its own prison", List.of("guilt"),
-                List.of()));
-        String story = scene("01", "part_1", "A man lands on an island.") + scene("02", "part_2", "He asks her why.")
-                + scene("03", "part_3", "He says his real name.");
-
-        assertThat(StoryCheck.check(SfmParser.parse(story + scene("04", "part_4", "Guilt builds its own prison. What would "
-                + "you do?")), outline).flags()).isEmpty();
-        assertThat(StoryCheck.check(SfmParser.parse(story + scene("04", "part_4", "He walks away. Which clue did you see?")),
-                outline).flags()).singleElement().satisfies(f -> assertThat(f.issue()).startsWith("The end has no message"));
-        // A script that stops before the twist has no conclusion yet.
-        assertThat(StoryCheck.check(SfmParser.parse(scene("01", "part_1", "A man lands.") + scene("02", "part_2", "He asks "
-                + "why.")), outline).flags()).isEmpty();
-    }
-
-    @Test
-    void aStoryWithoutDialogueOrWithALongIntroFailsTheRound() {
+    void scenesThatAreOnlyReportedFailTheRound() {
         String described = "The house stands at the end of the road and the snow keeps falling on it. ".repeat(25);
-        String told = "Irene asks him where the girl is. He says nobody comes here in the cold winter. ".repeat(25);
-        Outline outline = plants();
+        String told = "Irene asks him where the girl is. Nobody comes here in the cold winter, so he shrugs. ".repeat(25);
 
-        assertThat(StoryCheck.check(SfmParser.parse(scene("01", "part_1", "Most people missed this.")
-                + scene("02", "part_2", described) + scene("03", "part_3", "So who lit it?")), outline).flags())
-                .anyMatch(f -> "major".equals(f.severity()) && f.issue().startsWith("Too little dialogue (0.0")
-                        && f.issue().contains("scene 02"));
-        assertThat(StoryCheck.check(SfmParser.parse(scene("01", "part_1", "Most people missed this.")
-                + scene("02", "part_2", told) + scene("03", "part_3", "So who lit it?")), outline).flags()).isEmpty();
-        assertThat(StoryCheck.check(SfmParser.parse(scene("01", "part_1", "Most people missed this one. ".repeat(14))
-                + scene("02", "part_2", "He says no.")), outline).flags())
-                .anyMatch(f -> f.issue().startsWith("The intro has 70 words"));
+        assertThat(flags(OPENING + MEET + SCENES + scene("04b", "scene_3", described) + ENDING + ANSWER))
+                .anyMatch(f -> "major".equals(f.severity()) && f.issue().startsWith("The scenes are reported")
+                        && f.issue().contains("04b"));
+        assertThat(flags(OPENING + MEET + SCENES + scene("04b", "scene_3", told) + ENDING + ANSWER)).isEmpty();
     }
 
     @Test
@@ -185,6 +203,12 @@ class StoryCheckTest {
         assertThat(StoryCheck.payoffBeat(outline("part_9", "part_9", "part_10"))).isEqualTo("part_9");
         assertThat(StoryCheck.payoffBeat(outline())).isNull();
         assertThat(StoryCheck.payoffBeat(new Outline(1000, List.of(), null))).isNull();
+        // With a big question: where the film gives its twist away, or else its ending.
+        assertThat(StoryCheck.payoffBeat(shaped())).isEqualTo("ending");
+        Outline.Spine s = shaped().spine();
+        Outline.Beat reveal = new Outline.Beat("scene_4", null, 60, 0, "s", List.of(), null, List.of());
+        assertThat(StoryCheck.payoffBeat(new Outline(600, List.of(reveal), new Outline.Spine(null, List.of(), List.of(), 0,
+                List.of(), null, s.question(), s.idea(), s.answer(), "scene_4", s.speaks())))).isEqualTo("scene_4");
     }
 
     @Test

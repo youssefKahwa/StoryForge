@@ -21,7 +21,7 @@ import {
   createInspiration, fetchInspiration, fetchVoices, selectInspiration, selectVoices, setInspiration,
 } from '../store/wizard/wizardSlice';
 
-const FORMATS = ['GREAT_STORIES', 'FILM_ANALYSIS'];
+const FORMATS = ['FILM_QUESTION'];
 const STEPS = ['inspiration', 'angle', 'voice', 'review'];
 
 const NewVideoPage = ({ location }) => {
@@ -34,7 +34,7 @@ const NewVideoPage = ({ location }) => {
   const [urls, setUrls] = useState(['', '', '']);
   const [pasted, setPasted] = useState('');
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState({ topic: '', angle: '', minutes: 12, format: 'GREAT_STORIES', voice: null });
+  const [draft, setDraft] = useState({ topic: '', angle: '', minutes: 12, format: 'FILM_QUESTION', voice: null });
   const [playing, setPlaying] = useState(null);
   const [mode, setMode] = useState('links');
   const message = useNotify();

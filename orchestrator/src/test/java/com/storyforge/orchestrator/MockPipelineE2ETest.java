@@ -94,6 +94,8 @@ class MockPipelineE2ETest {
 
     @Autowired
     private QuickStartService quickStart;
+    @Autowired
+    private com.storyforge.orchestrator.question.QuestionService questions;
 
     @BeforeAll
     static void cleanDataDir() throws IOException {
@@ -236,6 +238,29 @@ class MockPipelineE2ETest {
         ShotList shots = files.read(Stage.VISUAL_PLAN, VisualPlanStage.SHOTLIST, ShotList.class);
         assertThat(shots.shots().get(0).prompt()).contains("lighthouse beam going out");
         assertThat(files.readText(Stage.ASSEMBLE, "edl.json")).contains("\"overlays\"", "Shore");
+    }
+
+    @Test
+    void theQuestionTheOwnerPicksOpensTheVideoAndTheFilmGetsItsSilence() {
+        var suggested = questions.suggest("The Lighthouse (2019)", 0, List.of());
+        assertThat(suggested.film()).isEqualTo("The Lighthouse (2019)");
+        assertThat(suggested.questions()).hasSize(3);
+        var picked = suggested.questions().get(1);
+
+        long id = runs.create(new CreateRunRequest(null, suggested.film(), null, null, null, null, picked.angle(), null))
+                .getId();
+        assertThat(runs.get(id).getFormat()).isEqualTo(com.storyforge.orchestrator.format.VideoFormat.FILM_QUESTION);
+        assertThat(runs.claimNextQueued()).contains(id);
+        engine.execute(id);
+        assertThat(runs.get(id).getStatus()).as(runs.get(id).getStatusReason()).isEqualTo(RunStatus.COMPLETED);
+
+        RunFiles files = artifacts.forRun(id);
+        assertThat(files.read(Stage.OUTLINE, "outline.json", com.storyforge.orchestrator.model.Outline.class).spine()
+                .question()).isEqualTo("When is it right to stop looking?");
+        var narration = files.read(Stage.NARRATE, "narration.json",
+                com.storyforge.orchestrator.model.NarrationManifest.class);
+        assertThat(narration.toString()).contains("silenceAfterMs=3000");
+        assertThatThrownBy(() -> questions.suggest(" ", 0, null)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

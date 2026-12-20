@@ -1,0 +1,25 @@
+{
+  "id": "film_question",
+  "name": "One film, one big question",
+  "minMinutes": 10,
+  "maxMinutes": 15,
+  "beats": [
+    { "id": "question", "purpose": "The big question, talked about for a moment before the film is mentioned. Left open.", "share": 0.07 },
+    { "id": "meet", "purpose": "Meet the main person: their days, what they want, the first thing that is not right. The film is named.", "share": 0.08 },
+    { "id": "scene_1", "purpose": "A film scene that lives the question, told whole.", "share": 0.12 },
+    { "id": "scene_2", "purpose": "The next scene that matters, told whole.", "share": 0.12 },
+    { "id": "scene_3", "purpose": "The next scene that matters, told whole.", "share": 0.13 },
+    { "id": "scene_4", "purpose": "The next scene that matters, told whole.", "share": 0.13 },
+    { "id": "scene_5", "purpose": "The next scene that matters, told whole. A scene_6 may follow.", "share": 0.13 },
+    { "id": "ending", "purpose": "The film's real ending, to its last image.", "share": 0.13 },
+    { "id": "answer", "purpose": "What the film answers, the other side, and the question goes back to the viewer.", "share": 0.09 }
+  ],
+  "style": {
+    "artDirection": "black and white comic book ink, one blue thing at most",
+    "promptPrefix": "Black and white comic book ink illustration, heavy solid black shadows, bold brush ink lines, high contrast noir graphic novel panel, pure white paper, no grey",
+    "negativePrompt": "text, letters, speech bubbles, watermark, logo, colour, grey wash, photorealistic, recognisable faces of real people, deformed hands",
+    "palette": ["#000000", "#F0F0F0", "#100080", "#70C0E0"],
+    "fonts": ["Bebas Neue", "Inter"],
+    "realistic": false
+  }
+}

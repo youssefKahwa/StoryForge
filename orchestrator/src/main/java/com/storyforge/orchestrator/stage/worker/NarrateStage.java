@@ -136,10 +136,11 @@ public class NarrateStage implements StageWorker {
         for (Scene scene : scenes) {
             Path clip = clipPath(context, scene);
             double offset = merged.durationSec();
-            merged.silence(scene.silenceBeforeMs() / 1000.0).append(clip).silence(scene.silenceAfterMs() / 1000.0);
-            silence += (scene.silenceBeforeMs() + scene.silenceAfterMs()) / 1000.0;
+            // After the last word the narrator leaves room for the film moment (@film), if the scene has one.
+            merged.silence(scene.silenceBeforeMs() / 1000.0).append(clip).silence(scene.holdAfterMs() / 1000.0);
+            silence += (scene.silenceBeforeMs() + scene.holdAfterMs()) / 1000.0;
             clips.add(new SceneAudio(scene.id(), Stage.NARRATE.folder() + "/" + clip.getFileName(), round(offset),
-                    round(merged.durationSec() - offset), scene.silenceBeforeMs(), scene.silenceAfterMs()));
+                    round(merged.durationSec() - offset), scene.silenceBeforeMs(), scene.holdAfterMs()));
         }
         return new Take(merged, clips, alignments, silence);
     }

@@ -19,6 +19,22 @@ class ResearchStageTest {
             List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
 
     @Test
+    void factsWithoutASourceAreLeftOutAndNothingStops() {
+        Dossier answer = new Dossier("t", DOSSIER.sources(), List.of(new Claim("c1", "proven", List.of("s1", "s9"), false, false),
+                new Claim("c2", "a source nobody listed", List.of("s9"), true, false),
+                new Claim("c3", "no source", null, false, false)), null, null, null, null, null, null);
+
+        Dossier kept = ResearchStage.supported(answer);
+        assertThat(kept.claims()).singleElement().satisfies(claim -> {
+            assertThat(claim.id()).isEqualTo("c1");
+            assertThat(claim.sourceIds()).containsExactly("s1");
+        });
+        Dossier nothing = ResearchStage.supported(new Dossier("t", null, null, null, null, null, null, null, null));
+        assertThat(nothing.claims()).isEmpty();
+        assertThat(nothing.sources()).isEmpty();
+    }
+
+    @Test
     void findsSingleSourcedKeyClaims() {
         assertThat(ResearchStage.weakKeyClaims(DOSSIER)).extracting(Claim::id).containsExactly("c1", "c2");
     }

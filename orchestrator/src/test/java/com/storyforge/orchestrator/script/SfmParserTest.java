@@ -82,6 +82,25 @@ class SfmParserTest {
     }
 
     @Test
+    void theNarratorStopsForAMomentOfTheFilm() {
+        String scene = "## SCENE 01 | beat: scene_1\n[SILENCE_AFTER: 300ms]\nAnd this time, he answers.\n";
+        Scene heard = SfmParser.parse(scene + "@film: \"the host says his name, quietly\", 4.5s\n").get(0);
+
+        assertThat(heard.film()).isEqualTo(new Scene.FilmMoment("the host says his name, quietly", 4.5));
+        assertThat(heard.holdAfterMs()).isEqualTo(4800);
+        assertThat(heard.narration()).isEqualTo("And this time, he answers.");
+        assertThat(heard.withMusic(null).film()).isEqualTo(heard.film());
+        // Always short, whatever was written; without a length, four seconds.
+        assertThat(SfmParser.parse(scene + "@film: the speech, 40 seconds").get(0).film().seconds()).isEqualTo(6);
+        assertThat(SfmParser.parse(scene + "@film: a door, 1s").get(0).film().seconds()).isEqualTo(3);
+        assertThat(SfmParser.parse(scene + "@film: a door shuts").get(0).film())
+                .isEqualTo(new Scene.FilmMoment("a door shuts", 4));
+        Scene none = SfmParser.parse(scene).get(0);
+        assertThat(none.film()).isNull();
+        assertThat(none.holdAfterMs()).isEqualTo(300);
+    }
+
+    @Test
     void recordsUnknownTagsAsWarningsInsteadOfFailing() {
         Scene scene = SfmParser.parse("## SCENE 01 | beat: x\n[WHISPER] hello [FOO: bar]\n@colour: red\n").get(0);
 

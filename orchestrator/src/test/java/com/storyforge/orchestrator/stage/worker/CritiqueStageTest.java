@@ -61,6 +61,26 @@ class CritiqueStageTest {
     }
 
     @Test
+    void aRewriteMayAddAMissingPartButNeverLoseOne() {
+        String one = "## SCENE 01 | beat: question\nWhy?\n";
+        String two = "## SCENE 02 | beat: scene_1\nHe waits.\n";
+        String ending = "## SCENE 02b | beat: ending\nHe leaves.\n";
+
+        assertThat(CritiqueStage.keepsScenes(SfmParser.parse(one + two), SfmParser.parse(one + two + ending))).isTrue();
+        assertThat(CritiqueStage.keepsScenes(SfmParser.parse(one + two), SfmParser.parse(two + ending))).isFalse();
+        assertThat(CritiqueStage.keepsScenes(SfmParser.parse(one + two), SfmParser.parse(two + one))).isFalse();
+    }
+
+    @Test
+    void theFilmMomentCountsInTheLengthAndCanBeCorrected() {
+        String markup = "## SCENE 01 | beat: scene_1\nHe waits by the door for her.\n@film: she says no, 4s\n";
+
+        assertThat(CritiqueStage.estimatedSeconds(SfmParser.parse(markup), 60)).isEqualTo(11);
+        String fixed = CritiqueStage.apply(markup, new CritiqueStage.Correction("01", "she says no", "she says yes", "film"));
+        assertThat(SfmParser.parse(fixed).get(0).film()).isEqualTo(new Scene.FilmMoment("she says yes", 4));
+    }
+
+    @Test
     void aCorrectionReplacesOneNarratedLineAndNothingElse() {
         String markup = "## SCENE 01 | beat: part_1 | duration_target: 10s\n[VOICE: narrator_main]\n"
                 + "He opens the door. She died in the water. He sits down.\n@visual: a lake at night\n";

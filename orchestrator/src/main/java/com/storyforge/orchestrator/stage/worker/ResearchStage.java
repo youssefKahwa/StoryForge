@@ -8,7 +8,6 @@ import com.storyforge.orchestrator.model.InspirationIdeas;
 import com.storyforge.orchestrator.model.TopicBrief;
 import com.storyforge.orchestrator.provider.llm.LlmRouter;
 import com.storyforge.orchestrator.stage.Stage;
-import com.storyforge.orchestrator.stage.StageBlockedException;
 import com.storyforge.orchestrator.stage.StageContext;
 import com.storyforge.orchestrator.stage.StageWorker;
 import java.util.ArrayList;
@@ -64,9 +63,7 @@ public class ResearchStage implements StageWorker {
                 "core_promise", brief.corePromise(),
                 "min_sources", String.valueOf(minSources),
                 "leads", leads(context)), Dossier.class);
-        if (dossier.claims() == null || dossier.claims().isEmpty() || dossier.sources() == null) {
-            throw new StageBlockedException("Research gate: dossier has no claims or sources");
-        }
+        dossier = supported(dossier);
         List<Claim> weak = weakKeyClaims(dossier);
         if (!weak.isEmpty()) {
             log.info("Run {}: {} key claim(s) single-sourced, asking for second sources", context.run().id(), weak.size());
@@ -82,17 +79,25 @@ public class ResearchStage implements StageWorker {
         }
         context.files().write(Stage.RESEARCH, "dossier.json", dossier);
         context.files().write(Stage.RESEARCH, "sources.json", dossier.sources());
-        int required = requiredSources(minSources, context.run().inspirationId() != null);
-        if (dossier.sources().size() < required) {
-            throw new StageBlockedException("Research gate: " + dossier.sources().size() + " sources, needs at least "
-                    + required);
+        if (dossier.sources().size() < minSources) {
+            log.info("Run {}: {} source(s) of the {} wished for; only facts with a source are told", context.run().id(),
+                    dossier.sources().size(), minSources);
         }
     }
 
-    /** The owner's inspiration videos are sources too: with them, three fewer web sources are enough. */
-    public static int requiredSources(int minSources, boolean inspiration) {
-        // With the owner's links the story comes from them; research only checks the facts (5 sources of 8).
-        return inspiration ? Math.max(4, minSources - 3) : minSources;
+    /**
+     * Only facts with a source that is really there go on to the script. Few sources never stop a video (run 329): the
+     * story comes from the film, and a fact nobody can prove is simply left out.
+     */
+    static Dossier supported(Dossier dossier) {
+        List<Source> sources = dossier.sources() == null ? List.of() : dossier.sources();
+        Set<String> known = sources.stream().map(Source::id).collect(Collectors.toSet());
+        List<Claim> claims = (dossier.claims() == null ? List.<Claim>of() : dossier.claims()).stream()
+                .map(claim -> new Claim(claim.id(), claim.text(), claim.sourceIds() == null ? List.of()
+                        : claim.sourceIds().stream().filter(known::contains).toList(), claim.key(), claim.contested()))
+                .filter(claim -> !claim.sourceIds().isEmpty()).toList();
+        return new Dossier(dossier.topic(), sources, claims, dossier.timeline(), dossier.characters(), dossier.places(),
+                dossier.contested(), dossier.wowFacts(), dossier.visualNotes());
     }
 
     private String leads(StageContext context) {

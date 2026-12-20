@@ -11,7 +11,8 @@ storyforge:
     only: claude-code
   narration:
     # the fast-recap narrator, voiced by the human delivery engine (NVIDIA Magpie, free key in .env)
-    voice: magpie:Jason
+    # Kokoro on this computer: free, no daily limit, nothing that can be down
+    voice: am_michael:60+am_fenrir:40
   providers:
     tts: delivery
     image: cloudflare

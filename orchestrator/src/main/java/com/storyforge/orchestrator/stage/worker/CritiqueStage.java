@@ -108,7 +108,7 @@ public class CritiqueStage implements StageWorker {
                     tolerance, wordsPerMinute);
             SpokenCheck.Result spoken = SpokenCheck.check(scenes);
             critique = critique.withSpoken(spoken.flags(), spoken.hasMajor());
-            StoryCheck.Result told = StoryCheck.check(scenes, outline);
+            StoryCheck.Result told = StoryCheck.check(scenes, outline, context.run().topicTitle());
             critique = critique.withSpoken(told.flags(), told.hasMajor());
             log.info("Run {} critique round {}: spoken check {} ({} flags), story check {} flag(s)", context.run().id(),
                     round, spoken.stats(), spoken.flags().size(), told.flags().size());
@@ -130,7 +130,7 @@ public class CritiqueStage implements StageWorker {
                     "total_words", String.valueOf(Math.round(targetSeconds * wordsPerMinute / 60.0 * SPEECH_SHARE))));
             String rewritten = llm.text(context, Stage.SCRIPT, "rewrite", vars);
             try {
-                if (sameScenes(scenes, SfmParser.parse(rewritten))) {
+                if (keepsScenes(scenes, SfmParser.parse(rewritten))) {
                     markup = rewritten;
                 } else {
                     log.warn("Run {}: the rewrite lost or changed scenes, keeping the version before it",
@@ -181,6 +181,12 @@ public class CritiqueStage implements StageWorker {
         return before.stream().map(Scene::id).toList().equals(after.stream().map(Scene::id).toList());
     }
 
+    /** A rewrite keeps every scene in its order; it may add one, when the critique said a part is missing. */
+    static boolean keepsScenes(List<Scene> before, List<Scene> after) {
+        List<String> old = before.stream().map(Scene::id).toList();
+        return after.stream().map(Scene::id).filter(old::contains).toList().equals(old);
+    }
+
     /** The last look at the plot: single lines that contradict the film are replaced, nothing else can change. */
     private Version corrected(StageContext context, Version best, String claimsJson) {
         try {
@@ -211,7 +217,8 @@ public class CritiqueStage implements StageWorker {
             return markup;
         }
         String line = markup.substring(markup.lastIndexOf('\n', at) + 1, at + old.length()).strip();
-        if (line.startsWith("@") || line.startsWith("#")) {
+        // Only what is said may change, and which moment of the film is heard.
+        if (line.startsWith("@") && !line.startsWith("@film:") || line.startsWith("#")) {
             return markup;
         }
         String next = markup.substring(0, at) + fixed + markup.substring(at + old.length());
@@ -297,7 +304,7 @@ public class CritiqueStage implements StageWorker {
         for (Scene scene : scenes) {
             double speed = scene.speed() > 0 ? scene.speed() : 1.0;
             total += scene.words().size() * 60.0 / (wordsPerMinute * speed);
-            total += (scene.silenceBeforeMs() + scene.silenceAfterMs()) / 1000.0;
+            total += (scene.silenceBeforeMs() + scene.holdAfterMs()) / 1000.0;
             total += scene.segments().stream().filter(Scene.Segment::silent).mapToInt(Scene.Segment::pauseMs).sum()
                     / 1000.0;
         }

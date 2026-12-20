@@ -3,6 +3,7 @@ package com.storyforge.orchestrator.run;
 import com.storyforge.orchestrator.api.NotFoundException;
 import com.storyforge.orchestrator.artifact.ArtifactStore;
 import com.storyforge.orchestrator.config.StoryForgeProperties;
+import com.storyforge.orchestrator.format.VideoFormat;
 import com.storyforge.orchestrator.dto.CreateRunRequest;
 import com.storyforge.orchestrator.revision.PartChange;
 import com.storyforge.orchestrator.settings.Preferences;
@@ -61,17 +62,16 @@ public class RunService {
             SeedTopic seed = seedTopics.get(request.seedTopicId());
             run.setSeedTopicId(seed.getId());
             run.setTopicTitle(seed.getTitle());
-            run.setFormat(seed.getFormat());
             run.setLanguage(seed.getLanguage());
             seedTopics.markUsed(seed.getId());
         } else if (request.topicTitle() != null && !request.topicTitle().isBlank()) {
             run.setTopicTitle(request.topicTitle().trim());
-            run.setFormat(request.format() != null ? request.format()
-                    : preferences.saved().map(Preferences::defaultFormat).orElse(properties.defaults().format()));
             run.setLanguage(request.language() != null ? request.language() : properties.defaults().language());
         } else {
             throw new IllegalArgumentException("Either seedTopicId or topicTitle is required");
         }
+        // The channel makes one kind of video; the older formats only exist for old videos.
+        run.setFormat(VideoFormat.FILM_QUESTION);
         run.setInspirationId(request.inspirationId());
         String seedNotes = request.seedTopicId() != null ? seedTopics.get(request.seedTopicId()).getNotes() : null;
         run.setAngle(blankToNull(request.angle()) != null ? blankToNull(request.angle()) : blankToNull(seedNotes));

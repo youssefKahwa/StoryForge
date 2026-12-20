@@ -16,7 +16,7 @@ import {
   archiveTopic, createTopic, fetchTopics, selectTopics, suggestTopics,
 } from '../store/topics/topicsSlice';
 
-const FORMATS = ['GREAT_STORIES', 'FILM_ANALYSIS'];
+const FORMATS = ['FILM_QUESTION'];
 
 const TopicsPage = ({ location }) => {
   const intl = useIntl();
@@ -89,7 +89,7 @@ const TopicsPage = ({ location }) => {
         )}
       />
       <div className="sf-panel" style={{ marginBottom: 24 }}>
-        <Form form={form} layout="inline" onFinish={add} initialValues={{ format: 'GREAT_STORIES' }} style={{ rowGap: 10 }}>
+        <Form form={form} layout="inline" onFinish={add} initialValues={{ format: 'FILM_QUESTION' }} style={{ rowGap: 10 }}>
           <Form.Item name="title" rules={[{ required: true, max: 300 }]} style={{ flex: '2 1 280px' }}>
             <Input placeholder={intl.formatMessage({ id: 'topics.titleField' })} />
           </Form.Item>

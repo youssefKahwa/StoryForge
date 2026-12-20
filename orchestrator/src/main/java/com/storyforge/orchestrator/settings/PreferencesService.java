@@ -1,6 +1,7 @@
 package com.storyforge.orchestrator.settings;
 
 import com.storyforge.orchestrator.config.StoryForgeProperties;
+import com.storyforge.orchestrator.format.VideoFormat;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -12,13 +13,17 @@ import tools.jackson.databind.json.JsonMapper;
 public class PreferencesService {
 
     private static final String KEY = "preferences";
-    public static final String DEFAULT_BRIEF = "English-language long-form storytelling channel: films, anime, true "
+    public static final String DEFAULT_BRIEF = "English-language film channel. Each video asks one big human question and "
+            + "lets one film answer it: its best scenes really told, its real ending, then the viewer decides. Told by a "
+            + "smart, calm friend with a dry sense of humour. Facts right, opinions clearly opinions.";
+    /** Default briefs of earlier versions: when the owner never changed them, they become the new default. */
+    static final List<String> OLD_DEFAULT_BRIEFS = List.of(
+            "English-language long-form storytelling channel: films, anime, true "
             + "stories and mysteries, told by a passionate, funny, opinionated storyteller who talks to the viewer "
-            + "like a friend and makes them feel why the story matters. Facts right, opinions clearly opinions.";
-    /** The brief used before v3: kept to recognise it and upgrade it to the new default. */
-    static final String OLD_DEFAULT_BRIEF = "English-language long-form storytelling channel: true stories, "
+            + "like a friend and makes them feel why the story matters. Facts right, opinions clearly opinions.",
+            "English-language long-form storytelling channel: true stories, "
             + "unsolved mysteries, historical disasters and incredible survivals, told like a documentary film for "
-            + "curious adults. Calm, confident narrator; facts over speculation.";
+            + "curious adults. Calm, confident narrator; facts over speculation.");
     private static final List<String> VOLUMES = List.of("off", "low", "normal", "high");
 
     private final AppSettingRepository repository;
@@ -41,14 +46,12 @@ public class PreferencesService {
         return repository.findById(KEY).map(setting -> upgrade(json.readValue(setting.getValue(), Preferences.class)));
     }
 
-    /** Saved before v3: the documentary brief made scripts sound robotic, so the untouched old default is replaced. */
-    private static Preferences upgrade(Preferences p) {
-        if (!OLD_DEFAULT_BRIEF.equals(p.channelBrief())) {
-            return p;
-        }
-        return new Preferences(p.defaultVoice(), p.defaultMinutes(), p.defaultFormat(), p.shortsEnabled(),
+    /** Saved by an earlier version: the one format new videos have, and the new brief unless the owner wrote their own. */
+    static Preferences upgrade(Preferences p) {
+        String brief = OLD_DEFAULT_BRIEFS.contains(p.channelBrief()) ? DEFAULT_BRIEF : p.channelBrief();
+        return new Preferences(p.defaultVoice(), p.defaultMinutes(), VideoFormat.FILM_QUESTION, p.shortsEnabled(),
                 p.shortsCount(), p.burnCaptions(), p.upscaleImages(), p.musicVolume(), p.publishDay(),
-                p.publishTime(), p.publishZone(), DEFAULT_BRIEF, p.hostMascot(), p.fairUseClips(),
+                p.publishTime(), p.publishZone(), brief, p.hostMascot(), p.fairUseClips(),
                 p.clipSharePercent(), p.maskedHost());
     }
 

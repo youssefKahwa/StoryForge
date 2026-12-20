@@ -1,6 +1,7 @@
 package com.storyforge.orchestrator.script;
 
 import com.storyforge.orchestrator.model.Scene;
+import com.storyforge.orchestrator.model.Scene.FilmMoment;
 import com.storyforge.orchestrator.model.Scene.MusicCue;
 import com.storyforge.orchestrator.model.Scene.Segment;
 import com.storyforge.orchestrator.model.Scene.SfxCue;
@@ -22,6 +23,13 @@ public final class SfmParser {
     private static final Pattern SFX = Pattern.compile("^([^@]+?)(?:\\s*@\\s*\"?([^\"]*)\"?)?$");
     /** *word* = a hit: the word the voice and the edit land on. */
     private static final Pattern HIT = Pattern.compile("\\*([^*]+)\\*");
+    /** "@film: the light hits the road, 4s" */
+    private static final Pattern FILM = Pattern.compile("^(.+?)(?:,\\s*(\\d+(?:\\.\\d+)?)\\s*s(?:ec(?:onds)?)?)?$",
+            Pattern.CASE_INSENSITIVE);
+    /** A film moment is short: long enough to land, too short to be the film itself. */
+    static final double FILM_MIN = 3;
+    static final double FILM_MAX = 6;
+    private static final double FILM_DEFAULT = 4;
     private static final Set<String> MOODS = Set.of("hype", "neutral", "serious", "angry");
     private static final Pattern LEADING_PUNCTUATION = Pattern.compile("^([.,!?;:…]+)\\s*(.*)$");
 
@@ -117,6 +125,7 @@ public final class SfmParser {
         private final List<SfxCue> sfx = new ArrayList<>();
         private MusicCue music;
         private String onscreen;
+        private FilmMoment film;
         private final List<String> claims = new ArrayList<>();
         private final List<String> warnings = new ArrayList<>();
 
@@ -217,6 +226,7 @@ public final class SfmParser {
                 }
                 case "music" -> music = parseMusic(value);
                 case "onscreen" -> onscreen = unquote(value);
+                case "film" -> film = parseFilm(value);
                 case "say" -> {
                     if (value.contains("=")) {
                         segments.add(Segment.say(value.strip()));
@@ -228,6 +238,16 @@ public final class SfmParser {
                         .filter(c -> !c.isBlank()).toList());
                 default -> warnings.add("Unknown directive @" + name);
             }
+        }
+
+        private FilmMoment parseFilm(String value) {
+            Matcher m = FILM.matcher(value.strip());
+            if (!m.matches() || unquote(m.group(1)).isBlank()) {
+                warnings.add("@film needs '<moment of the film>, <seconds>s': " + value);
+                return null;
+            }
+            double seconds = m.group(2) == null ? FILM_DEFAULT : Double.parseDouble(m.group(2));
+            return new FilmMoment(unquote(m.group(1)), Math.max(FILM_MIN, Math.min(FILM_MAX, seconds)));
         }
 
         private MusicCue parseMusic(String value) {
@@ -273,7 +293,7 @@ public final class SfmParser {
             return new Scene(id, index, beat, durationTarget, voice, tone, pace, emotion, speed, silenceBefore,
                     silenceAfter, List.copyOf(segments), narration,
                     visuals.isEmpty() ? null : String.join("; ", visuals), List.copyOf(sfx), music, onscreen,
-                    List.copyOf(claims), List.copyOf(warnings));
+                    List.copyOf(claims), List.copyOf(warnings), film);
         }
     }
 }

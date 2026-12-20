@@ -4,25 +4,27 @@ import com.storyforge.orchestrator.model.Critique.Flag;
 import com.storyforge.orchestrator.model.Outline;
 import com.storyforge.orchestrator.model.Scene;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Is the script the film retold, with its details pointed at and paid off? The measurable half of prompts/script.md:
+ * Does the script have the shape of the channel? The measurable half of prompts/script.md:
  * <ul>
- *   <li>a short intro, then the story;</li>
- *   <li>people saying, asking and answering things, not a narrator describing from a distance;</li>
- *   <li>no detour about the video or the film's reception before the payoff;</li>
- *   <li>every detail the narrator points at ("keep that in your head") is explained after the twist;</li>
- *   <li>the viewer has never seen the film: every person is introduced when first named, and the end says what the
- *   story wants to tell us.</li>
+ *   <li>the big question opens the video, and the film is named soon after;</li>
+ *   <li>everyone is introduced when first named: the viewer has never seen the film;</li>
+ *   <li>the narrator never points at details ("remember this", "watch closely"): what they mean comes at the end;</li>
+ *   <li>2 or 3 moments where the narrator stops and the film is heard;</li>
+ *   <li>no detour about the video or the film's reception before the ending;</li>
+ *   <li>the film's real ending, then its answer, and the viewer decides.</li>
  * </ul>
  * Major findings fail the critique round, so the rewrite pass fixes them.
  */
@@ -32,16 +34,30 @@ public final class StoryCheck {
     static final Pattern TALK = Pattern.compile("\\b(?:says?|asks?|answers?|tells?|repl(?:y|ies)|shouts?|screams?|yells?"
             + "|whispers?|begs?|refuses?|admits?|orders?|explains?|insists?|warns?|promises?|agrees?|swears?|confess(?:es)?"
             + "|demands?|den(?:y|ies)|questions)\\b", Pattern.CASE_INSENSITIVE);
-    /** The channel the owner wants to match has 4.6 per 100 words (Shutter Island); run 231 had 1.8. */
-    static final double TALK_PER_100_WORDS = 3;
+    /** Scenes are lived in, not reported: people talk in them. The calm narrator needs less of it than a retelling. */
+    static final double TALK_PER_100_WORDS = 1.5;
     /** A shorter text says nothing about the rhythm. */
     private static final int TALK_FROM_WORDS = 300;
-    static final int INTRO_WORDS = 65;
+    /** "Remember this", "keep that in your head", "watch closely": said to the viewer, at the start of a sentence. */
+    static final Pattern POINTING = Pattern.compile("^(?:so |and |but |now |okay,? |please )*(?:(?:remember|notice|focus on|"
+            + "look closely at|hold on to|don't forget) (?:this|that|it|him|her|the|these|those|who|what|how)\\b"
+            + "|remember[.!]|keep (?:this|that|it|him|her|the|your)\\b.{0,30}\\b(?:mind|head|eye)|watch closely|look closely"
+            + "|pay attention|trust me)"
+            + "|\\b(?:we'll need (?:it|this|that)|(?:this|that|it) (?:one )?(?:will matter|matters) later"
+            + "|you'll (?:see|understand|find out) (?:why|later|soon)|more on that later"
+            + "|every (?:detail|minute) (?:matters|counts|hides))\\b", Pattern.CASE_INSENSITIVE);
+    /** The film is named in the first scenes: the opening question, and the one where the story starts. */
+    private static final int NAMED_WITHIN = 6;
+    /** A longer topic is a sentence, not a film's name. */
+    private static final int MAX_TITLE_WORDS = 7;
+    /** A question is the same question when this share of its longer words is said. */
+    private static final double SAME_QUESTION = 0.5;
+    static final int MAX_FILM_MOMENTS = 3;
+    /** The viewer is asked in one of the last sentences. */
+    private static final int LAST_WORDS = 3;
     /** An introduction is in the sentence that first names someone, the one before it or the two after it. */
     private static final int MEET_BEFORE = 1;
     private static final int MEET_AFTER = 2;
-    /** The conclusion is in the last scenes. */
-    private static final int CONCLUSION_SCENES = 2;
     static final Pattern DETOUR = Pattern.compile("\\b(?:fair warning|this (?:one|video) is (?:long|dense)"
             + "|fans|critics|commentators|people (?:call|see) \\w+ (?:as )?(?:an? |the (?:ultimate|perfect|greatest|worst))"
             + "|manosphere|far-right|alt-right|right-wing"
@@ -60,58 +76,146 @@ public final class StoryCheck {
         }
     }
 
-    /** The beat the twist pays off in: where most of the outline's plants pay off; null without plants. */
+    /**
+     * The beat that gives away what the film hides: its twist, or else its ending. For outlines from before the film
+     * question format, where most of the planted details pay off; null without any of these.
+     */
     public static String payoffBeat(Outline outline) {
-        if (outline == null || outline.spine() == null || outline.spine().plants() == null) {
+        if (outline == null || outline.spine() == null) {
+            return null;
+        }
+        List<String> order = outline.beats() == null ? List.of()
+                : outline.beats().stream().map(Outline.Beat::beat).toList();
+        if (outline.asksAQuestion()) {
+            String twist = outline.spine().twistIn();
+            return twist != null && order.contains(twist) ? twist : Outline.ENDING;
+        }
+        if (outline.spine().plants() == null) {
             return null;
         }
         Map<String, Long> counts = outline.spine().plants().stream().map(Outline.Plant::payoffIn)
                 .filter(Objects::nonNull).collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
-        List<String> order = outline.beats() == null ? List.of()
-                : outline.beats().stream().map(Outline.Beat::beat).toList();
         // The most named beat; on a tie the earliest in the story.
         return counts.keySet().stream().min(Comparator.comparingLong((String beat) -> -counts.get(beat))
                 .thenComparingInt(beat -> order.contains(beat) ? order.indexOf(beat) : Integer.MAX_VALUE))
                 .orElse(null);
     }
 
-    /** The detour and talk rules, and for an outline with a spine the intro, dialogue and paid-off details too. */
-    public static Result check(List<Scene> scenes, Outline outline) {
-        String payoffBeat = payoffBeat(outline);
-        List<Flag> flags = new ArrayList<>(storyFirst(scenes, payoffBeat).flags());
-        if (scenes == null || scenes.isEmpty() || outline == null || outline.spine() == null) {
+    /** The detour and question rules, and for an outline with a big question the shape of the whole video. */
+    public static Result check(List<Scene> scenes, Outline outline, String film) {
+        boolean shaped = outline != null && outline.asksAQuestion();
+        List<Flag> flags = new ArrayList<>(storyFirst(scenes, shaped ? Outline.ENDING : payoffBeat(outline)).flags());
+        if (scenes == null || scenes.isEmpty() || !shaped) {
             return new Result(flags);
         }
-        int intro = scenes.get(0).words().size();
-        if (intro > INTRO_WORDS) {
-            flags.add(new Flag(scenes.get(0).id(), "major", "The intro has " + intro + " words: say who is in what situation, "
-                    + "the film's name and \"watch closely\" in 55 words at most, then start the film's first scene.", false));
-        }
-        int end = storyEnd(scenes, payoffBeat);
-        List<Scene> story = scenes.subList(Math.min(1, end), end);
+        opening(scenes, outline, film, flags);
+        int end = storyEnd(scenes, Outline.ENDING);
+        List<Scene> story = scenes.subList(0, end).stream().filter(scene -> !Outline.QUESTION.equals(scene.beat()))
+                .toList();
         int words = story.stream().mapToInt(scene -> scene.words().size()).sum();
         double talk = words == 0 ? 0 : 100.0 * story.stream().mapToLong(StoryCheck::talk).sum() / words;
         if (words >= TALK_FROM_WORDS && talk < TALK_PER_100_WORDS) {
             String quiet = story.stream().filter(scene -> talk(scene) == 0).map(Scene::id)
                     .collect(Collectors.joining(", "));
-            flags.add(new Flag("all", "major", "Too little dialogue (" + Math.round(talk * 10) / 10.0 + " says / asks / "
-                    + "answers per 100 words, at least " + Math.round(TALK_PER_100_WORDS) + "): retell the exchanges, who "
-                    + "asks what and what the other answers." + (quiet.isEmpty() ? "" : " Nobody speaks in scene " + quiet
-                    + "."), false));
+            flags.add(new Flag("all", "major", "The scenes are reported, not lived in: people hardly speak ("
+                    + Math.round(talk * 10) / 10.0 + " says / asks / answers per 100 words, at least " + TALK_PER_100_WORDS
+                    + "). Stay inside the scene: who asks what, and what the other answers." + (quiet.isEmpty() ? ""
+                    : " Nobody speaks in scene " + quiet + "."), false));
         }
         people(scenes, outline, flags);
-        if (end < scenes.size()) {
-            plants(scenes, outline, end, flags);
-            conclusion(scenes, outline, flags);
-        }
+        pointing(scenes, end, flags);
+        filmMoments(scenes, outline, flags);
+        ending(scenes, outline, flags);
         return new Result(flags);
+    }
+
+    private static void opening(List<Scene> scenes, Outline outline, String film, List<Flag> flags) {
+        Scene first = scenes.get(0);
+        String question = outline.spine().question();
+        if (!Outline.QUESTION.equals(first.beat()) || !asks(text(first), question)) {
+            flags.add(new Flag(first.id(), "major", "The video must open on its big question (beat \"" + Outline.QUESTION
+                    + "\"), asked in plain words: \"" + question + "\"", false));
+        }
+        String title = filmName(film);
+        if (title != null && scenes.stream().limit(NAMED_WITHIN).noneMatch(scene -> plain(text(scene)).contains(title))) {
+            flags.add(new Flag(scenes.get(Math.min(1, scenes.size() - 1)).id(), "major", "The film is not named in the "
+                    + "first scenes. Say its name once, naturally, when the story starts: " + film, false));
+        }
+    }
+
+    /** Is the big question asked here, in these or very close words? */
+    private static boolean asks(String text, String question) {
+        if (!text.contains("?")) {
+            return false;
+        }
+        Set<String> said = Set.copyOf(Arrays.asList(plain(text).split(" ")));
+        List<String> wanted = Arrays.stream(plain(question).split(" ")).filter(word -> word.length() > 3).distinct()
+                .toList();
+        return wanted.isEmpty() || wanted.stream().filter(said::contains).count() >= wanted.size() * SAME_QUESTION;
+    }
+
+    /** "The Truman Show (1998)" is said "the truman show"; null when the topic is not a film's name. */
+    static String filmName(String topic) {
+        if (topic == null) {
+            return null;
+        }
+        String name = plain(topic.replaceAll("\\([^)]*\\)", " ").split("[:|]| - | – | — ")[0]);
+        // Numbers are written as they are said ("Se7en", "2001"), so they cannot be looked for.
+        return name.isBlank() || name.split(" ").length > MAX_TITLE_WORDS || name.matches(".*\\d.*") ? null : name;
+    }
+
+    private static String plain(String text) {
+        return text.toLowerCase(Locale.ROOT).replace('\u2019', '\'').replaceAll("[^\\p{L}\\p{N}']+", " ").strip();
+    }
+
+    private static void pointing(List<Scene> scenes, int end, List<Flag> flags) {
+        for (Scene scene : scenes.subList(0, end)) {
+            SpokenCheck.sentences(text(scene)).stream().filter(sentence -> POINTING.matcher(sentence.replace('\u2019', '\'')).find()).findFirst()
+                    .ifPresent(sentence -> flags.add(new Flag(scene.id(), "major", "Points at a detail: \""
+                            + shorten(sentence) + "\". Say nothing about what matters: cut the line and let the scene show "
+                            + "it. What things mean comes at the end.", false)));
+        }
+    }
+
+    private static void filmMoments(List<Scene> scenes, Outline outline, List<Flag> flags) {
+        long planned = outline.spine().speaks() == null ? 0 : outline.spine().speaks().size();
+        long found = scenes.stream().filter(scene -> scene.film() != null).count();
+        if (found < Math.min(2, planned)) {
+            flags.add(new Flag("all", "major", "The narrator stops for " + found + " film moment(s), at least "
+                    + Math.min(2, planned) + " wanted: end the scene right before the moment and add its line: "
+                    + outline.spine().speaks().stream().map(speak -> "\"@film: " + speak.moment() + ", "
+                    + Math.round(speak.seconds()) + "s\" (beat " + speak.beat() + ")").collect(Collectors.joining("; ")),
+                    false));
+        } else if (found > MAX_FILM_MOMENTS) {
+            flags.add(new Flag("all", "major", found + " film moments: keep the " + MAX_FILM_MOMENTS + " strongest "
+                    + "@film lines and remove the others.", false));
+        }
+    }
+
+    /** The real ending is told, the film answers, and the last words leave the decision to the viewer. */
+    private static void ending(List<Scene> scenes, Outline outline, List<Flag> flags) {
+        Scene last = scenes.get(scenes.size() - 1);
+        if (scenes.stream().noneMatch(scene -> Outline.ENDING.equals(scene.beat()))) {
+            flags.add(new Flag(last.id(), "major", "The film's real ending is missing: add a scene with beat \""
+                    + Outline.ENDING + "\" that tells it fully, before the answer.", false));
+        }
+        if (!Outline.ANSWER.equals(last.beat())) {
+            flags.add(new Flag(last.id(), "major", "The video must end on the film's answer to the big question (beat \""
+                    + Outline.ANSWER + "\"): " + outline.spine().answer(), false));
+            return;
+        }
+        List<String> sentences = SpokenCheck.sentences(text(last));
+        if (sentences.stream().skip(Math.max(0, sentences.size() - LAST_WORDS)).noneMatch(s -> s.endsWith("?"))) {
+            flags.add(new Flag(last.id(), "major", "The last words must hand the question back to the viewer, so they "
+                    + "decide: \"" + outline.spine().question() + "\"", false));
+        }
     }
 
     /** Everyone the outline wants the viewer to meet is introduced where the story first names them. */
     private static void people(List<Scene> scenes, Outline outline, List<Flag> flags) {
         record Line(String scene, String text) {
         }
-        List<Line> lines = scenes.stream().skip(1).flatMap(scene -> SpokenCheck.sentences(text(scene)).stream()
+        List<Line> lines = scenes.stream().filter(scene -> !Outline.QUESTION.equals(scene.beat())).flatMap(scene -> SpokenCheck.sentences(text(scene)).stream()
                 .map(sentence -> new Line(scene.id(), sentence))).toList();
         for (Outline.Person person : outline.spine().people() == null ? List.<Outline.Person>of()
                 : outline.spine().people()) {
@@ -134,46 +238,8 @@ public final class StoryCheck {
         }
     }
 
-    private static void conclusion(List<Scene> scenes, Outline outline, List<Flag> flags) {
-        Outline.Message message = outline.spine().message();
-        if (message == null || blank(message.keywords())) {
-            return;
-        }
-        String last = scenes.subList(Math.max(0, scenes.size() - CONCLUSION_SCENES), scenes.size()).stream()
-                .map(StoryCheck::text).collect(Collectors.joining(" "));
-        if (!says(last, message.keywords())) {
-            flags.add(new Flag(scenes.get(scenes.size() - 1).id(), "major", "The end has no message. After the film's last "
-                    + "moment, a conclusion of 30 to 45 seconds: what really happened, what the story wants to tell us ("
-                    + message.text() + "), where we meet that in real life, then the question.", false));
-        }
-    }
-
     private static boolean blank(List<String> words) {
         return words == null || words.stream().allMatch(word -> word == null || word.isBlank());
-    }
-
-    private static void plants(List<Scene> scenes, Outline outline, int end, List<Flag> flags) {
-        for (Outline.Plant plant : outline.spine().plants() == null ? List.<Outline.Plant>of()
-                : outline.spine().plants()) {
-            if (blank(plant.keywords())) {
-                continue;
-            }
-            if (!named(scenes.subList(0, end), plant)) {
-                flags.add(new Flag("all", "major", "The detail \"" + plant.clue() + "\" is never pointed at before the "
-                        + "twist: show it in its film scene (beat " + plant.plantIn() + ") and say we'll need it, without "
-                        + "saying why.", false));
-            }
-            if (!named(scenes.subList(end, scenes.size()), plant)) {
-                flags.add(new Flag("all", "major", "The detail \"" + plant.clue() + "\" is never explained after the twist. "
-                        + "Name it again and explain it in one or two sentences"
-                        + (plant.explained() == null ? "." : ": " + plant.explained()), false));
-            }
-        }
-    }
-
-    /** Does any of these scenes name the detail? "holster" also finds "holsters". */
-    private static boolean named(List<Scene> scenes, Outline.Plant plant) {
-        return says(scenes.stream().map(StoryCheck::text).collect(Collectors.joining(" ")), plant.keywords());
     }
 
     /** Is a word starting with one of these in the text? */
@@ -218,8 +284,9 @@ public final class StoryCheck {
                     + "story.", false));
         }
         double seconds = scenes.stream().mapToDouble(Scene::durationTargetSec).sum();
-        // The last scene asks the comments question; the rest should ask about once every 90 seconds.
+        // The opening and the last scene ask on purpose; the rest should ask about once every 90 seconds.
         long questions = scenes.subList(0, scenes.size() - 1).stream()
+                .filter(scene -> !Outline.QUESTION.equals(scene.beat()))
                 .flatMap(scene -> SpokenCheck.sentences(text(scene)).stream()).filter(s -> s.strip().endsWith("?"))
                 .count();
         if (seconds > 0 && questions > seconds / SECONDS_PER_QUESTION) {

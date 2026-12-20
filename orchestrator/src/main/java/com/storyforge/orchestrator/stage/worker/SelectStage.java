@@ -62,6 +62,9 @@ public class SelectStage implements StageWorker {
         if (brief.angle() == null || brief.corePromise() == null) {
             throw new IllegalStateException("Topic brief is missing angle or corePromise");
         }
+        if (OwnerQuestion.of(run.angle()).isPresent()) {
+            brief = brief.withAngle(OwnerQuestion.of(run.angle()).get());
+        }
         context.files().write(Stage.SELECT, "topic_brief.json",
                 brief.withRunFacts(run.topicTitle(), run.format(), run.language(), run.targetSeconds()));
     }

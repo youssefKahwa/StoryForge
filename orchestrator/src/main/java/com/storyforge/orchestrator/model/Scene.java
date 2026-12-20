@@ -22,7 +22,26 @@ public record Scene(
         MusicCue music,
         String onscreen,
         List<String> claims,
-        List<String> warnings) {
+        List<String> warnings,
+        FilmMoment film) {
+
+    /** A scene whose narrator talks to the end. */
+    public Scene(String id, int index, String beat, double durationTargetSec, String voice, String tone, String pace,
+                 String emotion, double speed, int silenceBeforeMs, int silenceAfterMs, List<Segment> segments,
+                 String narration, String visual, List<SfxCue> sfx, MusicCue music, String onscreen,
+                 List<String> claims, List<String> warnings) {
+        this(id, index, beat, durationTargetSec, voice, tone, pace, emotion, speed, silenceBeforeMs, silenceAfterMs,
+                segments, narration, visual, sfx, music, onscreen, claims, warnings, null);
+    }
+
+    /** {@code @film}: after the last word the narrator stops and this moment of the film is heard. */
+    public record FilmMoment(String what, double seconds) {
+    }
+
+    /** The quiet after the last word: the scene's own silence, then the film moment. */
+    public int holdAfterMs() {
+        return silenceAfterMs + (film == null ? 0 : (int) Math.round(film.seconds() * 1000));
+    }
 
     public record Segment(String kind, String text, boolean emphasis, int pauseMs) {
 
@@ -67,7 +86,7 @@ public record Scene(
 
     public Scene withMusic(MusicCue cue) {
         return new Scene(id, index, beat, durationTargetSec, voice, tone, pace, emotion, speed, silenceBeforeMs,
-                silenceAfterMs, segments, narration, visual, sfx, cue, onscreen, claims, warnings);
+                silenceAfterMs, segments, narration, visual, sfx, cue, onscreen, claims, warnings, film);
     }
 
     public List<String> words() {

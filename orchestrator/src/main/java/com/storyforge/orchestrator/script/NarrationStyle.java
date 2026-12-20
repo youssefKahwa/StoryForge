@@ -1,6 +1,7 @@
 package com.storyforge.orchestrator.script;
 
 import com.storyforge.orchestrator.inspiration.InspirationFiles;
+import com.storyforge.orchestrator.model.Dossier;
 import com.storyforge.orchestrator.model.InspirationIdeas;
 import com.storyforge.orchestrator.model.VideoTranscript;
 import com.storyforge.orchestrator.settings.PreferencesService;
@@ -19,9 +20,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class NarrationStyle {
 
-    static final String DEFAULT_VOICE = "{\"persona\": \"a passionate storyteller who knows this story inside out and "
-            + "can't wait to tell you\", \"energy\": \"warm, lively, builds tension then lets it breathe\", "
-            + "\"humor\": \"light, when something is absurd\", \"viewer\": \"talks to you directly, asks you questions\"}";
+    static final String DEFAULT_VOICE = "{\"persona\": \"a smart friend who loves this film and talks to you across the "
+            + "table\", \"energy\": \"calm, warm, in no hurry\", \"humor\": \"short dry comments, never jokes\", "
+            + "\"viewer\": \"talks to one person and trusts them to think\"}";
     /** Enough of each inspiration video for the writer to follow it closely without flooding the prompt. */
     private static final int SOURCE_CHARS_PER_VIDEO = 9000;
     private static final int SOURCE_CHARS_TOTAL = 18000;
@@ -48,8 +49,25 @@ public class NarrationStyle {
         return Map.of(
                 "channel_brief", brief == null || brief.isBlank() ? PreferencesService.DEFAULT_BRIEF : brief,
                 "voice", ideas != null && ideas.voice() != null ? json.writeValueAsString(ideas.voice()) : DEFAULT_VOICE,
-                "story", ideas != null && ideas.story() != null ? ideas.story() : "(no summary: rely on the claims)",
+                "story", story(context, ideas),
                 "source", source(context));
+    }
+
+    /** What happens in the film: the owner's links first, then the events the research found, in film order. */
+    private static String story(StageContext context, InspirationIdeas ideas) {
+        StringBuilder out = new StringBuilder(ideas != null && ideas.story() != null ? ideas.story().strip() : "");
+        if (context.files().exists(Stage.RESEARCH, "dossier.json")) {
+            out.append('\n').append(events(context.files().read(Stage.RESEARCH, "dossier.json", Dossier.class)));
+        }
+        return out.toString().isBlank() ? "(no summary: rely on the claims)" : out.toString().strip();
+    }
+
+    public static String events(Dossier dossier) {
+        return dossier.timeline() == null ? "" : dossier.timeline().stream()
+                .filter(event -> event.event() != null && !event.event().isBlank())
+                .map(event -> "- " + (event.date() == null || event.date().isBlank() ? "" : event.date().strip() + ": ")
+                        + event.event().strip())
+                .collect(java.util.stream.Collectors.joining("\n"));
     }
 
     /** The inspiration videos' own transcripts (any language), the material the script adapts. */

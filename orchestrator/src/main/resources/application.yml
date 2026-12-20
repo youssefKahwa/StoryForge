@@ -43,9 +43,9 @@ storyforge:
   defaults:
     target-seconds: 600
     min-target-seconds: 480
-    max-target-seconds: 1200
+    max-target-seconds: 900
     preview-seconds: 0
-    format: GREAT_STORIES
+    format: FILM_QUESTION
     language: en
   worker:
     enabled: true
@@ -101,7 +101,8 @@ storyforge:
     loudness-tolerance: 1
     true-peak-max: -1
     duration-tolerance: 0.10
-    min-sources: 8
+    # how many the research looks for; fewer never stop a video, unproven facts are left out
+    min-sources: 5
     critic-average: 8
     critic-hook: 9
   media-svc:

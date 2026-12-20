@@ -15,6 +15,7 @@ import com.storyforge.orchestrator.stage.Stage;
 import com.storyforge.orchestrator.stage.StageContext;
 import com.storyforge.orchestrator.stage.StageWorker;
 import com.storyforge.orchestrator.voice.VoiceCalibration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -41,12 +42,15 @@ public class OutlineStage implements StageWorker {
     private final MainVideoReader mainVideos;
     private final RunService runs;
 
+    static final int MIN_SCENES = 5;
+    static final int MAX_SCENES = 6;
+    private static final int MIN_SCENES_SHORT = 3;
     /** The main video in stretches of this many seconds, each with what was said. */
     static final int TIMELINE_CHUNK = 30;
     /** A fast storyteller says about 100 words in a chunk; a lower limit cut off what the details mean (run 265). */
     private static final int CHUNK_WORDS = 120;
-    /** The reveal, the truth behind it, every detail explained and the last scene: never less than this share. */
-    static final double ENDING_SHARE = 0.25;
+    /** The film's real ending and its answer are never rushed: at least this share of the video. */
+    static final double ENDING_SHARE = 0.2;
     /** A stretch YouTube's "most replayed" curve rates at least this high is what viewers came back for. */
     static final double REPLAYED = 0.5;
 
@@ -79,17 +83,12 @@ public class OutlineStage implements StageWorker {
         InspirationIdeas ideas = context.files().exists(Stage.DISCOVER, DiscoverStage.INSPIRATION)
                 ? context.files().read(Stage.DISCOVER, DiscoverStage.INSPIRATION, InspirationIdeas.class) : null;
         boolean blueprint = ideas != null && ideas.hasBlueprint();
-        // With inspiration links, their running order IS the beat sheet: the generic format beats (hook, recap,
-        // pillars...) are not even shown, so the model cannot fall back to an essay structure.
-        Object beatSheet = blueprint ? blueprintBeats(ideas) : format.beats();
         // The narrator's own measured speed (the critique uses the same), so a 10-minute plan is 10 minutes of voice.
         String voice = context.run().voice() != null ? context.run().voice() : properties.narration().voice();
         int wordsPerMinute = calibration.wordsPerMinute(voice);
-        // With a main video that has its timings, the outline is a story spine built from it (what it says when, what
-        // viewers rewatched); the model picks the moments that fit our time instead of keeping every point.
         Optional<MainVideoReader.MainVideo> main = blueprint ? mainVideos.read(context.run().inspirationId())
                 : Optional.empty();
-        boolean spine = main.isPresent() && main.get().transcript().timed();
+        boolean timed = main.isPresent() && main.get().transcript().timed();
         Map<String, String> vars = new HashMap<>();
         vars.put("blueprint", blueprint ? json.writeValueAsString(ideas.blueprint()) : "[]");
         vars.put("topic", brief.title());
@@ -105,32 +104,33 @@ public class OutlineStage implements StageWorker {
         vars.put("max_minutes", minutes(ceiling));
         vars.put("words_per_minute", String.valueOf(wordsPerMinute));
         vars.put("total_words", String.valueOf(Math.round(floor * wordsPerMinute / 60.0 * SPEECH_SHARE)));
-        vars.put("beats", json.writeValueAsString(beatSheet));
+        vars.put("beats", json.writeValueAsString(format.beats()));
         vars.put("story", ideas != null && ideas.story() != null ? ideas.story() : "(none)");
-        vars.put("timeline", spine ? timeline(main.get().transcript()) : "(none)");
+        vars.put("timeline", timed ? timeline(main.get().transcript()) : "(none)");
         vars.put("extras", ideas != null && ideas.extras() != null && !ideas.extras().isEmpty()
                 ? String.join("\n", ideas.extras()) : "(none)");
         vars.put("dossier", json.writeValueAsString(Map.of(
                 "claims", dossier.claims(),
                 "wowFacts", dossier.wowFacts() == null ? List.of() : dossier.wowFacts(),
                 "timeline", dossier.timeline() == null ? List.of() : dossier.timeline())));
+        vars.put("fix", "(none)");
         Outline draft = llm.json(context, stage(), "outline", vars, Outline.class);
+        List<String> problems = problems(draft, floor);
+        if (!problems.isEmpty()) {
+            log.info("Run {}: the outline misses something, asking once more: {}", context.run().id(), problems);
+            vars.put("fix", String.join("\n", problems));
+            Outline second = llm.json(context, stage(), "outline", vars, Outline.class);
+            if (problems(second, floor).size() < problems.size()) {
+                draft = second;
+            }
+        }
         if (draft.beats() == null || draft.beats().isEmpty()) {
             throw new IllegalStateException("Outline has no beats");
         }
+        draft = withQuestion(draft, OwnerQuestion.of(brief.angle()));
         int runtime = runtime(draft, floor, ceiling);
         log.info("Run {}: the story takes {} min ({} beats; asked {} min, up to {})", context.run().id(),
                 minutes(runtime), draft.beats().size(), minutes(floor), minutes(ceiling));
-        if (spine) {
-            log.info("Run {}: story spine of {} beats from the main video{}", context.run().id(), draft.beats().size(),
-                    draft.spine() != null && draft.spine().hooks() != null ? ", " + draft.spine().hooks().size()
-                            + " hook options" : "");
-        } else if (blueprint) {
-            draft = followBlueprint(draft, ideas, runtime);
-        } else {
-            draft.beats().stream().filter(beat -> !format.hasBeat(beat.beat()))
-                    .forEach(beat -> log.warn("Outline beat '{}' is not in format {}", beat.beat(), format.id()));
-        }
         context.files().write(Stage.OUTLINE, "outline.json", normalize(draft, runtime, wordsPerMinute));
         if (runtime != context.run().targetSeconds()) {
             // Every later stage re-reads the run: the script's budget, the trim, the time-fit and QA follow.
@@ -151,48 +151,52 @@ public class OutlineStage implements StageWorker {
                 : String.format(Locale.ROOT, "%.1f", seconds / 60.0);
     }
 
-    /** The inspiration's parts as a beat sheet: part_1, part_2... with their titles and shares. */
-    private static List<Map<String, Object>> blueprintBeats(InspirationIdeas ideas) {
-        List<Map<String, Object>> beats = new java.util.ArrayList<>();
-        for (int i = 0; i < ideas.blueprint().size(); i++) {
-            InspirationIdeas.Part part = ideas.blueprint().get(i);
-            beats.add(Map.of("id", "part_" + (i + 1), "purpose", part.title() == null ? "" : part.title(),
-                    "share", part.share() == null ? 1.0 / ideas.blueprint().size() : part.share()));
+    /** A video of this length or more has room for every part; a shorter one (a test) tells the same shape with less. */
+    private static final int FULL_SHAPE_FROM = 300;
+
+    /** What is missing from the shape every video has; empty when the outline can be written. */
+    static List<String> problems(Outline outline, int floor) {
+        List<String> found = new ArrayList<>();
+        List<String> ids = outline.beats() == null ? List.of() : outline.beats().stream().map(Outline.Beat::beat).toList();
+        boolean full = floor >= FULL_SHAPE_FROM;
+        if (ids.isEmpty() || !Outline.QUESTION.equals(ids.get(0))) {
+            found.add("The first beat must be \"" + Outline.QUESTION + "\".");
         }
-        return beats;
+        long scenes = ids.stream().filter(id -> id != null && id.startsWith(Outline.STORY)).count();
+        if (scenes < (full ? MIN_SCENES : MIN_SCENES_SHORT) || scenes > MAX_SCENES) {
+            found.add("There are " + scenes + " \"" + Outline.STORY + "\" beats: choose the "
+                    + (full ? MIN_SCENES : MIN_SCENES_SHORT) + " to " + MAX_SCENES + " strongest scenes of the film.");
+        }
+        int end = ids.size();
+        if (end < 2 || !Outline.ENDING.equals(ids.get(end - 2)) || !Outline.ANSWER.equals(ids.get(end - 1))) {
+            found.add("The last two beats must be \"" + Outline.ENDING + "\" and \"" + Outline.ANSWER + "\".");
+        }
+        Outline.Spine spine = outline.spine();
+        if (spine == null || blank(spine.question()) || blank(spine.idea()) || blank(spine.answer())) {
+            found.add("The spine must have \"question\", \"idea\" and \"answer\".");
+        }
+        long speaks = spine == null || spine.speaks() == null ? 0
+                : spine.speaks().stream().filter(speak -> ids.contains(speak.beat())).count();
+        if (speaks < (full ? 2 : 1) || speaks > 3) {
+            found.add("\"speaks\" has " + speaks + " usable film moments: give " + (full ? 2 : 1)
+                    + " to 3, each with the id of an existing beat.");
+        }
+        if (spine == null || spine.people() == null || spine.people().isEmpty()) {
+            found.add("\"people\" is empty: list everyone the viewer must meet.");
+        }
+        return found;
     }
 
-    /**
-     * One beat per inspiration part, in their order, whatever the model returned: its chapter titles, summaries
-     * and claim ids are kept where it followed the parts, and the part's own points fill any gap.
-     */
-    static Outline followBlueprint(Outline draft, InspirationIdeas ideas, int targetSeconds) {
-        Map<String, Outline.Beat> byId = new java.util.HashMap<>();
-        draft.beats().forEach(beat -> byId.putIfAbsent(beat.beat(), beat));
-        List<Outline.Beat> beats = new java.util.ArrayList<>();
-        int parts = ideas.blueprint().size();
-        for (int i = 0; i < parts; i++) {
-            InspirationIdeas.Part part = ideas.blueprint().get(i);
-            String id = "part_" + (i + 1);
-            Outline.Beat model = byId.get(id);
-            double share = part.share() == null || part.share() <= 0 ? 1.0 / parts : part.share();
-            int seconds = (int) Math.round(share * targetSeconds);
-            List<String> points = new java.util.ArrayList<>(part.points() == null ? List.of() : part.points());
-            if (model != null && model.points() != null) {
-                model.points().stream().filter(p -> !points.contains(p)).forEach(points::add);
-            }
-            String title = model != null && model.chapterTitle() != null ? model.chapterTitle()
-                    : i == 0 ? part.title() : null;
-            beats.add(new Outline.Beat(id, title, seconds, 0,
-                    model != null && model.summary() != null ? model.summary() : part.title(), points,
-                    model == null ? null : model.rehook(), model == null ? List.of() : model.claimIds()));
-        }
-        long followed = draft.beats().stream().filter(b -> byId.containsKey(b.beat()) && b.beat().startsWith("part_"))
-                .count();
-        if (followed < parts) {
-            log.info("Outline: rebuilt from the inspiration's {} parts (model followed {})", parts, followed);
-        }
-        return new Outline(targetSeconds, beats);
+    /** The question the owner picked is asked as they picked it. */
+    static Outline withQuestion(Outline draft, Optional<String> chosen) {
+        Outline.Spine s = draft.spine();
+        return s == null || chosen.isEmpty() ? draft : new Outline(draft.totalSeconds(), draft.beats(),
+                new Outline.Spine(s.arc(), s.plants(), s.hooks(), s.chosenHook(), s.people(), s.message(),
+                        chosen.get(), s.idea(), s.answer(), s.twistIn(), s.speaks()));
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
     /**
@@ -237,18 +241,20 @@ public class OutlineStage implements StageWorker {
                 share *= i >= reveal ? ENDING_SHARE / ending : (1 - ENDING_SHARE) / (1 - ending);
             }
             int seconds = (int) Math.round(share * targetSeconds);
-            beats.add(beat.withBudget(seconds, (int) Math.round(seconds * wordsPerMinute / 60.0 * SPEECH_SHARE)));
+            // While the film is heard, nobody talks.
+            double talking = Math.max(seconds / 2.0, seconds - heard(draft, beat.beat()));
+            beats.add(beat.withBudget(seconds, (int) Math.round(talking * wordsPerMinute / 60.0 * SPEECH_SHARE)));
         }
         return new Outline(targetSeconds, beats, draft.spine());
     }
 
-    /** The index of the beat where the planted details start to pay off; 0 when the outline has none. */
+    /** The index of the film's real ending; 0 when the outline has none. */
     private static int reveal(Outline draft) {
-        if (draft.spine() == null || draft.spine().plants() == null) {
-            return 0;
-        }
-        List<String> ids = draft.beats().stream().map(Outline.Beat::beat).toList();
-        return draft.spine().plants().stream().mapToInt(plant -> ids.indexOf(plant.payoffIn())).filter(i -> i > 0)
-                .min().orElse(0);
+        return Math.max(0, draft.beats().stream().map(Outline.Beat::beat).toList().indexOf(Outline.ENDING));
+    }
+
+    private static double heard(Outline draft, String beat) {
+        return draft.spine() == null || draft.spine().speaks() == null ? 0 : draft.spine().speaks().stream()
+                .filter(speak -> beat != null && beat.equals(speak.beat())).mapToDouble(Outline.Speak::seconds).sum();
     }
 }

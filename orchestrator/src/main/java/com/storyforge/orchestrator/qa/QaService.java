@@ -179,7 +179,7 @@ public class QaService {
                             : "no background music (library empty or music volume off): voice and SFX only"));
         }
 
-        checks.addAll(factual(scenes, dossier, critique, run.inspirationId() != null));
+        checks.addAll(factual(scenes, dossier, critique));
         checks.addAll(legal(assets, audio, edl));
         checks.add(originality(run, scenes));
 
@@ -224,9 +224,8 @@ public class QaService {
                 problems.isEmpty() ? edl.shots().size() + " shot(s), contiguous" : String.join("; ", problems));
     }
 
-    private List<Check> factual(List<Scene> scenes, Dossier dossier, Critique critique, boolean inspiration) {
-        int minSources = com.storyforge.orchestrator.stage.worker.ResearchStage.requiredSources(
-                properties.qa().minSources(), inspiration);
+    private List<Check> factual(List<Scene> scenes, Dossier dossier, Critique critique) {
+        int minSources = properties.qa().minSources();
         List<String> problems = new ArrayList<>();
         for (Scene scene : scenes) {
             for (String claimId : scene.claims()) {
@@ -243,8 +242,8 @@ public class QaService {
         List<Check> checks = new ArrayList<>();
         checks.add(check("factual.claims_traceable", "factual", CRITICAL, problems.isEmpty(),
                 problems.isEmpty() ? cited + " claim reference(s) traced to the dossier" : String.join("; ", problems)));
-        checks.add(check("factual.source_count", "factual", CRITICAL, dossier.sources().size() >= minSources,
-                dossier.sources().size() + " source(s) (min " + minSources + ")"));
+        checks.add(check("factual.source_count", "factual", INFO, dossier.sources().size() >= minSources,
+                dossier.sources().size() + " source(s) (" + minSources + " wished for)"));
         List<String> openFlags = critique.flags().stream()
                 .filter(flag -> !flag.resolved() && "critical".equalsIgnoreCase(flag.severity()))
                 .map(Critique.Flag::issue).toList();

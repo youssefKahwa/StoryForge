@@ -10,7 +10,7 @@ import {
 } from '../store/settings/settingsSlice';
 import { fetchVoices, selectVoices } from '../store/wizard/wizardSlice';
 
-const FORMATS = ['GREAT_STORIES', 'FILM_ANALYSIS'];
+const FORMATS = ['FILM_QUESTION'];
 const VOLUMES = ['off', 'low', 'normal', 'high'];
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 const ZONES = ['America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Africa/Casablanca',

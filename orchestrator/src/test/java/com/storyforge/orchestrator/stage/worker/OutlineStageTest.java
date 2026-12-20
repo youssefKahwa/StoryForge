@@ -41,15 +41,63 @@ class OutlineStageTest {
     }
 
     @Test
-    void theRevealAndTheExplanationsGetAtLeastAQuarterOfTheVideo() {
-        Outline.Spine spine = new Outline.Spine(null, List.of(new Outline.Plant("the lamp", "a", "reveal")), List.of(), 0);
+    void theRealEndingAndTheAnswerAreNeverRushed() {
         Outline rushed = OutlineStage.normalize(new Outline(1000,
-                List.of(beat("a", 600), beat("b", 300), beat("reveal", 60), beat("details", 40)), spine), 1000, 150);
-        assertThat(rushed.beats()).extracting(Outline.Beat::targetSeconds).containsExactly(500, 250, 150, 100);
+                List.of(beat("question", 600), beat("scene_1", 300), beat("ending", 60), beat("answer", 40))), 1000, 150);
+        assertThat(rushed.beats()).extracting(Outline.Beat::targetSeconds).containsExactly(533, 267, 120, 80);
+
         // An ending that has its time keeps it.
         Outline fine = OutlineStage.normalize(new Outline(1000,
-                List.of(beat("a", 400), beat("b", 300), beat("reveal", 200), beat("details", 100)), spine), 1000, 150);
+                List.of(beat("question", 400), beat("scene_1", 300), beat("ending", 200), beat("answer", 100))), 1000, 150);
         assertThat(fine.beats()).extracting(Outline.Beat::targetSeconds).containsExactly(400, 300, 200, 100);
+    }
+
+    private static Outline shaped(String question, List<Outline.Speak> speaks, String... beats) {
+        List<Outline.Person> people = List.of(new Outline.Person("Irene", "a detective", "meet", true, List.of("detective")));
+        return new Outline(600, java.util.Arrays.stream(beats).map(id -> beat(id, 60)).toList(), new Outline.Spine(null,
+                List.of(), List.of(), 0, people, null, question, "an idea", "an answer", null, speaks));
+    }
+
+    @Test
+    void anOutlineHasEveryPartOfTheVideo() {
+        List<Outline.Speak> speaks = List.of(new Outline.Speak("scene_2", "she says no", 4),
+                new Outline.Speak("ending", "the door shuts", 5));
+        String[] whole = {"question", "meet", "scene_1", "scene_2", "scene_3", "scene_4", "scene_5", "ending", "answer"};
+
+        assertThat(OutlineStage.problems(shaped("Why?", speaks, whole), 600)).isEmpty();
+        assertThat(OutlineStage.problems(shaped(null, speaks, whole), 600)).singleElement().asString()
+                .contains("\"question\", \"idea\" and \"answer\"");
+        assertThat(OutlineStage.problems(shaped("Why?", speaks.subList(0, 1), whole), 600)).singleElement().asString()
+                .contains("1 usable film moments");
+        // A film moment in a beat that does not exist cannot be used.
+        assertThat(OutlineStage.problems(shaped("Why?", List.of(speaks.get(0), new Outline.Speak("part_9", "x", 4)), whole),
+                600)).hasSize(1);
+        Outline few = shaped("Why?", speaks, "question", "meet", "scene_1", "scene_2", "scene_3", "ending", "answer");
+        assertThat(OutlineStage.problems(few, 600)).singleElement().asString().contains("There are 3 \"scene_\" beats");
+        // A short test video tells the same shape with fewer scenes.
+        assertThat(OutlineStage.problems(few, 180)).isEmpty();
+        assertThat(OutlineStage.problems(shaped("Why?", speaks, "part_1", "scene_2"), 600)).hasSize(4);
+        assertThat(OutlineStage.problems(new Outline(0, null), 600)).hasSize(6);
+    }
+
+    @Test
+    void theOwnersQuestionIsAskedWordForWord() {
+        String picked = "Would you rather be happy, or know the truth?\nWay in: a machine that makes you happy.";
+        Outline draft = shaped("Is happiness enough?", List.of(), "question");
+
+        assertThat(OutlineStage.withQuestion(draft, OwnerQuestion.of(picked)).spine().question())
+                .isEqualTo("Would you rather be happy, or know the truth?");
+        assertThat(OutlineStage.withQuestion(draft, OwnerQuestion.of("keep it eerie"))).isEqualTo(draft);
+        assertThat(OwnerQuestion.of(null)).isEmpty();
+    }
+
+    @Test
+    void nobodyTalksWhileTheFilmIsHeard() {
+        Outline outline = OutlineStage.normalize(shaped("Why?", List.of(new Outline.Speak("scene_1", "a door", 5)),
+                "question", "scene_1", "scene_2"), 180, 100);
+
+        assertThat(outline.beats()).extracting(Outline.Beat::targetSeconds).containsExactly(60, 60, 60);
+        assertThat(outline.beats()).extracting(Outline.Beat::wordBudget).containsExactly(97, 89, 97);
     }
 
     @Test
