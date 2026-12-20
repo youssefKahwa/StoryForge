@@ -3,6 +3,7 @@ package com.storyforge.orchestrator.provider.clips;
 import com.storyforge.orchestrator.config.StoryForgeProperties;
 import com.storyforge.orchestrator.inspiration.MainVideoReader;
 import com.storyforge.orchestrator.media.FfmpegService;
+import com.storyforge.orchestrator.media.VideoGuard;
 import com.storyforge.orchestrator.model.Alignment;
 import com.storyforge.orchestrator.model.FootageCut;
 import com.storyforge.orchestrator.model.LicenseRecord;
@@ -186,14 +187,16 @@ public class FilmClipFinder {
     private final int maxUses;
     private final CreatorShots creator;
     private final MainVideoReader mainVideos;
+    private final VideoGuard guard;
 
     public FilmClipFinder(LlmRouter llm, MediaSvcClient media, FfmpegService ffmpeg, JsonMapper json,
-                          StoryForgeProperties properties, MainVideoReader mainVideos,
+                          StoryForgeProperties properties, MainVideoReader mainVideos, VideoGuard guard,
                           @Value("${storyforge.clips.enabled:false}") boolean enabled,
                           @Value("${storyforge.clips.max-uses:2}") int maxUses) {
         this.index = new FootageIndex(ffmpeg, json);
         this.maxUses = maxUses;
         this.mainVideos = mainVideos;
+        this.guard = guard;
         this.creator = new CreatorShots(ffmpeg, json, media, index, llm,
                 Path.of(properties.dataDir()).toAbsolutePath().resolve("inspirations").resolve("videos"),
                 Path.of(properties.llm().claudeCode().workDir()).toAbsolutePath());
@@ -904,7 +907,7 @@ public class FilmClipFinder {
             json.writerWithDefaultPrettyPrinter().writeValue(index.toFile(), known);
         }
         List<MediaSvcClient.Trailer> all = new ArrayList<>(ownerCopies(work));
-        all.addAll(known);
+        known.stream().filter(video -> guard.safe(video.file())).forEach(all::add);
         log.info("Footage library for {}: {} video(s), {} min", work.work(), all.size(),
                 Math.round(all.stream().mapToDouble(MediaSvcClient.Trailer::durationSec).sum() / 60));
         return unmarked(context, work, dir, all);
@@ -1007,6 +1010,7 @@ public class FilmClipFinder {
             return files.filter(Files::isRegularFile)
                     .filter(f -> VIDEO_FILE.matcher(f.getFileName().toString()).matches())
                     .filter(f -> slug(f.getFileName().toString()).contains(title))
+                    .filter(guard::safe)
                     .map(f -> new MediaSvcClient.Trailer(f, "film-" + slug(f.getFileName().toString()),
                             f.getFileName().toString(), work.work(), "", ffmpeg.probe(f).durationSec()))
                     .toList();
