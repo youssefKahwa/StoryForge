@@ -6,6 +6,7 @@ import com.storyforge.orchestrator.media.LoudnessStats;
 import com.storyforge.orchestrator.media.WavAudio;
 import com.storyforge.orchestrator.model.AudioQa;
 import com.storyforge.orchestrator.model.LicenseRecord;
+import com.storyforge.orchestrator.model.ShotList;
 import com.storyforge.orchestrator.model.NarrationManifest;
 import com.storyforge.orchestrator.sound.MusicLibrary;
 import com.storyforge.orchestrator.sound.MusicPlanner;
@@ -70,16 +71,23 @@ public class AudioMixStage implements StageWorker {
         List<AudioQa.Track> tracks = new ArrayList<>(List.of(new AudioQa.Track("narration", narration.file(),
                 "Narration", LicenseRecord.generated(narration.provider()))));
         Path loudnessInput = voice;
-        if (soundEnabled) {
+        List<SoundPlan.SfxCue> film = filmCues(files);
+        film.forEach(cue -> tracks.add(new AudioQa.Track("film", files.relative(Path.of(cue.file())), cue.reason(),
+                new LicenseRecord("fair_use_clip", "The film", null, cue.reason() + ", quoted in a review of the film "
+                        + "(fair use)", null))));
+        if (soundEnabled || !film.isEmpty()) {
             // The same music plan the visual plan and the footage were cut to (their cuts sit on its beat).
-            SoundPlan plan = new SoundPlan(musicPlanner.segments(files, context.run().id()), List.of());
+            SoundPlan plan = new SoundPlan(soundEnabled ? musicPlanner.segments(files, context.run().id())
+                    : List.of(), film);
             if (plan.music().isEmpty()) {
                 log.warn("Run {}: no music, the voice alone", context.run().id());
             }
             files.write(Stage.AUDIO_MIX, PLAN, plan);
             loudnessInput = files.path(Stage.AUDIO_MIX, "premix.wav");
             mixer.mix(voice, plan, loudnessInput);
-            tracks.addAll(musicTracks(plan, musicPlanner.inputs(files).library()));
+            if (soundEnabled) {
+                tracks.addAll(musicTracks(plan, musicPlanner.inputs(files).library()));
+            }
             context.usage().provider("sound-designer");
         }
         LoudnessStats stats = ffmpeg.normalizeLoudness(loudnessInput, mix, qa.loudnessTarget(),
@@ -89,6 +97,22 @@ public class AudioMixStage implements StageWorker {
         context.usage().provider("ffmpeg-loudness");
         files.write(Stage.AUDIO_MIX, "audio_qa.json", new AudioQa(stats.integratedLufs(), stats.truePeakDb(),
                 WavAudio.durationSec(mix), passed, tracks));
+    }
+
+    /** The film's own sound at its moments, under the shot that shows it (the narrator is silent there). */
+    static List<SoundPlan.SfxCue> filmCues(com.storyforge.orchestrator.artifact.RunFiles files) {
+        if (!files.exists(Stage.NARRATE, FilmMoments.FILE) || !files.exists(Stage.VISUAL_PLAN, "shotlist.json")) {
+            return List.of();
+        }
+        ShotList shots = files.read(Stage.VISUAL_PLAN, "shotlist.json", ShotList.class);
+        List<SoundPlan.SfxCue> cues = new ArrayList<>();
+        for (FilmMoments.Moment moment : files.read(Stage.NARRATE, FilmMoments.FILE,
+                new tools.jackson.core.type.TypeReference<List<FilmMoments.Moment>>() { })) {
+            FilmMoments.shotOf(shots, moment).ifPresent(shot -> cues.add(new SoundPlan.SfxCue("film",
+                    files.root().resolve(moment.audio()).toString(), shot.start(), 0, "The film: " + moment.what(),
+                    moment.seconds())));
+        }
+        return cues;
     }
 
     private static List<AudioQa.Track> musicTracks(SoundPlan plan, Map<String, List<MusicLibrary.Track>> library) {

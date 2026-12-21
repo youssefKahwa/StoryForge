@@ -279,6 +279,21 @@ class TrailerRequest(BaseModel):
     out_dir: str
     work: str | None = None
     max_results: int = 8
+    audio: bool = False
+
+
+PICTURE_ONLY = "bv*[height<=1080][ext=mp4]/bv*[height<=1080]"
+WITH_SOUND = "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]"
+
+
+def download_options(out_dir: Path, audio: bool) -> dict:
+    """Picture only for footage under the narration; picture and sound (one mp4) for a film's own moments."""
+    options = {"quiet": True, "no_warnings": True, "noplaylist": True,
+               "format": WITH_SOUND if audio else PICTURE_ONLY,
+               "outtmpl": str(out_dir / ("%(id)s.av.%(ext)s" if audio else "%(id)s.%(ext)s"))}
+    if audio:
+        options["merge_output_format"] = "mp4"
+    return options
 
 
 NOT_A_SINGLE_WORK = ("films of", "fest", "festival", "retrospective", "collection", "compilation", "marathon",
@@ -291,7 +306,7 @@ def _norm(text: str) -> str:
 
 @app.post("/trailer")
 def trailer(request: TrailerRequest):
-    """Finds the official trailer of a film/series and downloads its picture only (no audio track)."""
+    """Finds the official trailer of a film/series and downloads its picture (and its sound when asked)."""
     out_dir = inside_data_dir(request.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     import yt_dlp
@@ -319,9 +334,7 @@ def trailer(request: TrailerRequest):
     candidates.sort(key=lambda c: -c[0])
     entry = candidates[0][1]
     url = entry.get("url") or f"https://www.youtube.com/watch?v={entry['id']}"
-    options = {"quiet": True, "no_warnings": True, "noplaylist": True,
-               "format": "bv*[height<=1080][ext=mp4]/bv*[height<=1080]",
-               "outtmpl": str(out_dir / "%(id)s.%(ext)s")}
+    options = download_options(out_dir, request.audio)
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(url, download=True)
@@ -338,6 +351,7 @@ class FootageRequest(BaseModel):
     work: str
     max_videos: int = 3
     skip_ids: list[str] = []
+    audio: bool = False
 
 
 # Uploads that are not the work itself (reviews, reactions, edits) are never used as footage.
@@ -352,7 +366,8 @@ NOT_FOOTAGE = NOT_A_SINGLE_WORK + ("review", "explained", "ending explained", "a
 @app.post("/footage")
 def footage(request: FootageRequest):
     """Real footage of a film/series/anime for commentary: trailers, teasers, TV spots, official clips and scene
-    uploads whose title names the work. Picture only (no audio track), at most 1080p, 20 s to 12 min each."""
+    uploads whose title names the work. Picture only, or with its sound when asked; at most 1080p, 20 s to 12 min
+    each."""
     out_dir = inside_data_dir(request.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     import yt_dlp
@@ -375,9 +390,7 @@ def footage(request: FootageRequest):
         if len(picked) >= max(1, min(request.max_videos, 6)):
             break
     videos = []
-    options = {"quiet": True, "no_warnings": True, "noplaylist": True,
-               "format": "bv*[height<=1080][ext=mp4]/bv*[height<=1080]",
-               "outtmpl": str(out_dir / "%(id)s.%(ext)s")}
+    options = download_options(out_dir, request.audio)
     for entry in picked:
         url = entry.get("url") or f"https://www.youtube.com/watch?v={entry['id']}"
         try:
@@ -975,6 +988,38 @@ def azure_check():
         return {"ok": len(audio) > 0}
     except HTTPException as e:
         return {"ok": False, "detail": e.detail}
+
+
+class ListenRequest(BaseModel):
+    path: str
+
+
+@app.post("/listen")
+def listen(request: ListenRequest):
+    """The lines spoken in a local video, with their times. English Whisper on the CPU: a whole film takes a while,
+    so the caller keeps the answer next to the film."""
+    import subprocess
+    import tempfile
+    video = inside_data_dir(request.path)
+    if not video.is_file():
+        raise HTTPException(status_code=404, detail="no such file")
+    work = Path(tempfile.mkdtemp(prefix="sf-listen-", dir=DATA_DIR))
+    try:
+        wav = work / "audio16k.wav"
+        done = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-vn", "-ac", "1", "-ar",
+                               "16000", str(wav)], capture_output=True, text=True)
+        if done.returncode != 0 or not wav.is_file():
+            raise HTTPException(status_code=422, detail=f"no sound could be read: {done.stderr.strip()[:300]}")
+        samples, _ = sf.read(str(wav), dtype="float32")
+        segments, info = whisper().transcribe(samples, language="en", beam_size=1, vad_filter=True,
+                                              condition_on_previous_text=False)
+        lines = [{"start": round(s.start, 2), "end": round(s.end, 2), "text": s.text.strip()}
+                 for s in segments if s.text.strip()]
+        return {"lines": lines, "duration_sec": round(float(info.duration), 2)}
+    finally:
+        for f in work.glob("*"):
+            f.unlink(missing_ok=True)
+        work.rmdir()
 
 
 @app.post("/align")

@@ -11,6 +11,7 @@ import {
   rerunStage,
   vetoRun,
   resumeRun,
+  goOnWithDrawings,
   setRunDetail,
   setRuns,
   setRunsLoading,
@@ -63,6 +64,10 @@ function* handleResumeRun({ payload }) {
   yield* runCommand(payload, ApiRoutes.resumeRun(payload.id));
 }
 
+function* handleGoOnWithDrawings({ payload }) {
+  yield* runCommand(payload, ApiRoutes.goOnWithDrawings(payload.id));
+}
+
 function* handleRerunStage({ payload }) {
   yield* runCommand(payload, ApiRoutes.rerunStage(payload.id, payload.stage, Boolean(payload.fresh)));
 }
@@ -94,6 +99,7 @@ export default function* runsSaga() {
     takeEvery(createRun.type, handleCreateRun),
     takeEvery(cancelRun.type, handleCancelRun),
     takeEvery(resumeRun.type, handleResumeRun),
+    takeEvery(goOnWithDrawings.type, handleGoOnWithDrawings),
     takeEvery(rerunStage.type, handleRerunStage),
     takeEvery(vetoRun.type, handleVetoRun),
     takeEvery(shelveRuns.type, handleShelveRuns),

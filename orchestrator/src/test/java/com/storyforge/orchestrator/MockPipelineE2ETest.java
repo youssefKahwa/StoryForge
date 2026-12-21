@@ -37,6 +37,7 @@ import com.storyforge.orchestrator.run.RunService;
 import com.storyforge.orchestrator.run.RunState;
 import com.storyforge.orchestrator.run.RunStatus;
 import com.storyforge.orchestrator.stage.Stage;
+import com.storyforge.orchestrator.stage.worker.AudioMixStage;
 import com.storyforge.orchestrator.stage.StageExecution;
 import com.storyforge.orchestrator.stage.StageExecutionService;
 import com.storyforge.orchestrator.stage.StageStatus;
@@ -238,7 +239,18 @@ class MockPipelineE2ETest {
     }
 
     @Test
-    void theQuestionTheOwnerPicksOpensTheVideoAndTheFilmGetsItsSilence() {
+    void theQuestionTheOwnerPicksOpensTheVideoAndTheFilmIsHeard() throws Exception {
+        // The owner's copy of the film: ten seconds of picture and sound, its one line in a subtitle file next to it.
+        java.nio.file.Path films = java.nio.file.Path.of("target/e2e-data/library/films").toAbsolutePath();
+        java.nio.file.Files.createDirectories(films);
+        java.nio.file.Path film = films.resolve("The Lighthouse (2019).mp4");
+        if (!java.nio.file.Files.isRegularFile(film)) {
+            ffmpeg.ffmpeg(List.of("-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=30:duration=10",
+                    "-f", "lavfi", "-i", "sine=frequency=440:duration=10", "-shortest", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", "-c:a", "aac", film.toString()));
+        }
+        java.nio.file.Files.writeString(films.resolve("The Lighthouse (2019).srt"),
+                "1\n00:00:02,000 --> 00:00:04,500\nDots and dashes, all night long.\n");
         var suggested = questions.suggest("The Lighthouse (2019)", 0, List.of());
         assertThat(suggested.film()).isEqualTo("The Lighthouse (2019)");
         assertThat(suggested.questions()).hasSize(3);
@@ -256,7 +268,18 @@ class MockPipelineE2ETest {
                 .question()).isEqualTo("When is it right to stop looking?");
         var narration = files.read(Stage.NARRATE, "narration.json",
                 com.storyforge.orchestrator.model.NarrationManifest.class);
+        // The moment is as long as its line in the film (2.0 to 4.5 s, a breath around it): the narrator's silence too.
         assertThat(narration.toString()).contains("silenceAfterMs=3000");
+        List<com.storyforge.orchestrator.stage.worker.FilmMoments.Moment> moments = files.read(Stage.NARRATE,
+                com.storyforge.orchestrator.stage.worker.FilmMoments.FILE,
+                new TypeReference<List<com.storyforge.orchestrator.stage.worker.FilmMoments.Moment>>() { });
+        assertThat(moments).singleElement().satisfies(m -> {
+            assertThat(m.scene()).isEqualTo("04");
+            assertThat(m.seconds()).isEqualTo(3.0);
+            assertThat(m.source()).contains("your copy");
+        });
+        assertThat(files.readText(Stage.AUDIO_MIX, AudioMixStage.PLAN)).contains("\"preset\" : \"film\"");
+        assertThat(files.readText(Stage.ASSETS, "assets.json")).contains("The film's own moment");
         assertThatThrownBy(() -> questions.suggest(" ", 0, null)).isInstanceOf(IllegalArgumentException.class);
     }
 

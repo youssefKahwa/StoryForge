@@ -174,6 +174,14 @@ public class RunService {
         return run;
     }
 
+    /** "Go on with drawings": the video goes on without the film where it has no clips. */
+    @Transactional
+    public Run goOnWithDrawings(long id) {
+        artifacts.forRun(id).writeRoot(com.storyforge.orchestrator.stage.worker.ClipCoverage.DRAWINGS_OK,
+                java.util.Map.of("at", Instant.now().toString()));
+        return resume(id);
+    }
+
     @Transactional
     public Run rerunFrom(long id, Stage stage, boolean fresh) {
         Run run = get(id);

@@ -1,5 +1,5 @@
 ---
-version: 0.3.0
+version: 0.4.0
 tier: high
 ---
 ## system
@@ -28,7 +28,8 @@ It does NOT fit when a tile:
   haircut is not the same person: compare the face with the other tiles of that person;
 - goes with the sentence that brings a person into the story ("his name is...", "this is...") and no tile shows that
   person;
-- has a website, a program's name or a channel's logo burned into it;
+- has a website, a program's name or a channel's logo burned into it, or subtitles or other written words in any language
+  (often small, at the bottom of the frame);
 - shows someone who is not part of that film scene, or an injury, costume or object that belongs to another one;
 - contradicts the sentence (an empty room while a crowd is described, a man walking while he lies in bed);
 - is not from this work, or is a title, a logo, a thumbnail or a presenter.

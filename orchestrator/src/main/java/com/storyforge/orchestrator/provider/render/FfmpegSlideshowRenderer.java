@@ -33,7 +33,7 @@ public class FfmpegSlideshowRenderer implements RenderProvider {
     @Override
     public void render(Edl edl, Path runRoot, Path outputMp4) {
         Path list = outputMp4.resolveSibling("slideshow.ffconcat");
-        writeConcatList(edl, runRoot, list);
+        writeConcatList(edl, runRoot, list, this::still);
         EdlAudio mix = edl.audio().stream().findFirst()
                 .orElseThrow(() -> new IllegalStateException("EDL has no audio track"));
         String filter = "fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,format=yuv420p"
@@ -50,11 +50,27 @@ public class FfmpegSlideshowRenderer implements RenderProvider {
                 outputMp4.toString()));
     }
 
-    private static void writeConcatList(Edl edl, Path runRoot, Path list) {
+    /** A slideshow shows pictures only: a video clip is shown as its first frame (the list cannot mix both). */
+    private Path still(Path asset) {
+        if (!VIDEO.matcher(asset.getFileName().toString()).matches()) {
+            return asset;
+        }
+        Path still = asset.resolveSibling(asset.getFileName() + ".still.png");
+        if (!Files.isRegularFile(still)) {
+            ffmpeg.ffmpeg(List.of("-y", "-loglevel", "error", "-i", asset.toString(), "-frames:v", "1",
+                    still.toString()));
+        }
+        return still;
+    }
+
+    private static final java.util.regex.Pattern VIDEO = java.util.regex.Pattern.compile("(?i).+\\.(mp4|mov|mkv|webm)");
+
+    private static void writeConcatList(Edl edl, Path runRoot, Path list,
+                                        java.util.function.UnaryOperator<Path> picture) {
         StringBuilder out = new StringBuilder("ffconcat version 1.0\n");
         String last = null;
         for (EdlShot shot : edl.shots()) {
-            last = quote(runRoot.resolve(shot.asset()));
+            last = quote(picture.apply(runRoot.resolve(shot.asset())));
             out.append("file ").append(last).append('\n')
                     .append("duration ").append(String.format(Locale.ROOT, "%.3f", shot.end() - shot.start())).append('\n');
         }

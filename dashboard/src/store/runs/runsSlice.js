@@ -5,6 +5,8 @@ export const fetchRun = createAction('runs/fetchOne');
 export const createRun = createAction('runs/create');
 export const cancelRun = createAction('runs/cancel');
 export const resumeRun = createAction('runs/resume');
+/** After "Few film clips": go on, with drawings where the film cannot be shown. */
+export const goOnWithDrawings = createAction('runs/goOnWithDrawings');
 export const rerunStage = createAction('runs/rerunStage');
 export const vetoRun = createAction('runs/veto');
 /** shelf: TO_PUBLISH, PUBLISHED or null (back in the studio). */

@@ -190,6 +190,38 @@ public class AssetsStage implements StageWorker {
                 preferences.get().clipShare(), beats);
     }
 
+    /** The shots of the film moments: the moment's own picture, cut to the shot, its sound comes with the mix. */
+    private Map<String, FilmClipFinder.Clip> filmMoments(StageContext context, ShotList shots) {
+        if (!context.files().exists(Stage.NARRATE, FilmMoments.FILE)) {
+            return Map.of();
+        }
+        List<FilmMoments.Moment> moments = context.files().read(Stage.NARRATE, FilmMoments.FILE,
+                new TypeReference<List<FilmMoments.Moment>>() { });
+        Map<String, FilmClipFinder.Clip> out = new HashMap<>();
+        for (FilmMoments.Moment moment : moments) {
+            Optional<Shot> shot = FilmMoments.shotOf(shots, moment);
+            if (shot.isEmpty()) {
+                log.warn("Run {} scene {}: no shot fits the film moment, its sound plays over the picture there",
+                        context.run().id(), moment.scene());
+                continue;
+            }
+            Path source = context.files().root().resolve(moment.video());
+            Path out2 = context.files().path(Stage.ASSETS, shot.get().id() + ".clip.mp4");
+            ffmpeg.ffmpeg(List.of("-y", "-loglevel", "error", "-i", source.toString(), "-an", "-vf",
+                    "scale=" + video.width() + ":" + video.height() + ":flags=lanczos:force_original_aspect_ratio="
+                            + "increase,crop=" + video.width() + ":" + video.height()
+                            + ",fps=30,setsar=1,tpad=stop_mode=clone:stop_duration=1",
+                    "-t", String.format(java.util.Locale.ROOT, "%.3f", shot.get().duration()), "-c:v", "libx264",
+                    "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", out2.toString()));
+            String evidence = "The film's own moment, " + moment.seconds() + " s with its sound, quoted in a review "
+                    + "of the film (fair use): " + moment.source() + (moment.url().isBlank() ? "" : " " + moment.url());
+            out.put(shot.get().id(), new FilmClipFinder.Clip(shot.get().id(), out2, new LicenseRecord("fair_use_clip",
+                    "Film: " + moment.source(), moment.url().isBlank() ? null : moment.url(), evidence, null),
+                    context.run().topicTitle(), moment.source(), moment.seconds(), List.of(), List.of(), false));
+        }
+        return out;
+    }
+
     /** The beats of the music the mix will play, in video time; empty when there is none to cut to. */
     private List<Double> beats(StageContext context) {
         try {
@@ -216,7 +248,10 @@ public class AssetsStage implements StageWorker {
         FormatDefinition.Style style = formats.get(context.run().format()).style();
         // The film's own pictures first; a drawing where it has none.
         List<Double> beats = beats(context);
-        Map<String, FilmClipFinder.Clip> clips = clips(context, shots, new HashSet<>(), beats);
+        Map<String, FilmClipFinder.Clip> moments = filmMoments(context, shots);
+        Map<String, FilmClipFinder.Clip> clips = new HashMap<>(clips(context, shots, new HashSet<>(moments.keySet()),
+                beats));
+        clips.putAll(moments);
         Map<String, Asset> drawn = drawings.draw(context, shots.shots().stream()
                 .filter(shot -> !clips.containsKey(shot.id()) && !shot.graphic()).toList(), style);
         List<Asset> assets = new ArrayList<>();

@@ -26,6 +26,7 @@
   "run.back": "Studio",
   "run.cancel": "Cancel",
   "run.resume": "Resume",
+  "run.drawings": "Go on with drawings",
   "run.rerun": "Re-run from stage",
   "run.fresh": "Fresh (ignore LLM cache)",
   "run.tab.overview": "Overview",

@@ -12,6 +12,7 @@ const ApiRoutes = {
   deleteRuns: () => `${API_BASE}/api/runs/delete`,
   cancelRun: (id) => `${API_BASE}/api/runs/${id}/cancel`,
   resumeRun: (id) => `${API_BASE}/api/runs/${id}/resume`,
+  goOnWithDrawings: (id) => `${API_BASE}/api/runs/${id}/drawings`,
   rerunStage: (id, stage, fresh) => `${API_BASE}/api/runs/${id}/stages/${stage}/rerun?fresh=${fresh}`,
   runFile: (id, stage, name) => `${API_BASE}/api/runs/${id}/files/${stage}/${encodeURIComponent(name)}`,
 

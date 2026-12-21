@@ -10,6 +10,16 @@ import tools.jackson.databind.json.JsonMapper;
 
 class FootageIndexTest {
 
+    @Test
+    void aMappedFilmIsCataloguedOnlyWhereTheStoryIs() {
+        List<double[]> windows = List.of(new double[] {100, 200}, new double[] {900, 950});
+        assertThat(FootageIndex.inWindows(190, 195, windows)).isTrue();
+        assertThat(FootageIndex.inWindows(198, 205, windows)).as("a cut across the edge").isTrue();
+        assertThat(FootageIndex.inWindows(300, 305, windows)).isFalse();
+        assertThat(FootageIndex.windowsKey(List.of())).isEmpty();
+        assertThat(FootageIndex.windowsKey(windows)).isNotEqualTo(FootageIndex.windowsKey(windows.subList(0, 1)));
+    }
+
     private static final int SMALL = 144;
 
     /** A small grey frame of random blotches, the same for the same seed. */

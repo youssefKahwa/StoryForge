@@ -142,7 +142,6 @@ public class FilmClipFinder {
     private static final String SHOWN = "footage_shots.json";
     private static final Logger log = LoggerFactory.getLogger(FilmClipFinder.class);
     private static final Pattern BLACK = Pattern.compile("black_duration:([0-9.]+)");
-    private static final Pattern VIDEO_FILE = Pattern.compile("(?i).+\\.(mp4|mkv|webm|mov|avi)");
     /** Longer shots stay on one picture for too long even as a chain of moments. */
     static final double MAX_SHOT = 14;
     private static final int MAX_QUERIES = 8;
@@ -172,22 +171,23 @@ public class FilmClipFinder {
     private final JsonMapper json;
     private final boolean enabled;
     private final Path library;
-    private final Path films;
     private final Path claudeWork;
     private final FootageIndex index;
     private final int maxUses;
     private final CreatorShots creator;
     private final MainVideoReader mainVideos;
     private final VideoGuard guard;
+    private final FilmFiles filmFiles;
 
     public FilmClipFinder(LlmRouter llm, MediaSvcClient media, FfmpegService ffmpeg, JsonMapper json,
                           StoryForgeProperties properties, MainVideoReader mainVideos, VideoGuard guard,
-                          @Value("${storyforge.clips.enabled:false}") boolean enabled,
+                          FilmFiles filmFiles, @Value("${storyforge.clips.enabled:false}") boolean enabled,
                           @Value("${storyforge.clips.max-uses:2}") int maxUses) {
         this.index = new FootageIndex(ffmpeg, json);
         this.maxUses = maxUses;
         this.mainVideos = mainVideos;
         this.guard = guard;
+        this.filmFiles = filmFiles;
         this.creator = new CreatorShots(ffmpeg, json, media, index, llm,
                 Path.of(properties.dataDir()).toAbsolutePath().resolve("inspirations").resolve("videos"),
                 Path.of(properties.llm().claudeCode().workDir()).toAbsolutePath());
@@ -198,7 +198,6 @@ public class FilmClipFinder {
         this.enabled = enabled;
         Path data = Path.of(properties.dataDir()).toAbsolutePath().resolve("library");
         this.library = data.resolve("trailers");
-        this.films = data.resolve("films");
         this.claudeWork = Path.of(properties.llm().claudeCode().workDir()).toAbsolutePath();
     }
 
@@ -285,7 +284,7 @@ public class FilmClipFinder {
         }
         Path dir = library.resolve(slug(work.work()));
         List<MediaSvcClient.Trailer> sources = sources(context, work, dir, false);
-        List<Segment> segments = index.segments(sources, dir);
+        List<Segment> segments = index.segments(sources, dir, windows(context));
         if (segments.isEmpty()) {
             return null;
         }
@@ -298,7 +297,7 @@ public class FilmClipFinder {
         if (fewMoments || fewOfTheCreators) {
             List<MediaSvcClient.Trailer> wider = sources(context, work, dir, true);
             if (wider.size() > sources.size()) {
-                segments = index.segments(wider, dir);
+                segments = index.segments(wider, dir, windows(context));
                 moments = catalog(context, work, segments, dir);
                 if (main.isPresent()) {
                     timeline = creatorTimeline(context, work, main.get(), segments, dir);
@@ -307,7 +306,7 @@ public class FilmClipFinder {
         }
         Story story = story(context, work, usable(segments, moments), moments, alignment, scenes);
         if (fetchMissing(context, work, dir, story.missing())) {
-            segments = index.segments(sources(context, work, dir, false), dir);
+            segments = index.segments(sources(context, work, dir, false), dir, windows(context));
             moments = catalog(context, work, segments, dir);
             if (main.isPresent()) {
                 timeline = creatorTimeline(context, work, main.get(), segments, dir);
@@ -992,20 +991,61 @@ public class FilmClipFinder {
         }
     }
 
-    /** Films or episodes the owner put in library/films whose file name contains the work's title. */
-    private List<MediaSvcClient.Trailer> ownerCopies(Work work) throws IOException {
-        if (!Files.isDirectory(films)) {
+    /** Films or episodes the owner put in library/films named after the work; only those that passed the check. */
+    private List<MediaSvcClient.Trailer> ownerCopies(Work work) {
+        List<FilmFiles.Found> found = filmFiles.find(work.work());
+        if (!FilmFiles.refusals(found).isEmpty()) {
+            log.warn("{}", FilmFiles.refusals(found));
+        }
+        return found.stream().filter(FilmFiles.Found::safe).map(FilmFiles.Found::file)
+                .map(f -> new MediaSvcClient.Trailer(f, FootageIndex.FILM_PREFIX + slug(f.getFileName().toString()),
+                        f.getFileName().toString(), work.work(), "", ffmpeg.probe(f).durationSec()))
+                .toList();
+    }
+
+    /** The stretches of the owner's film the story tells, from the film map written after the outline. */
+    private static List<double[]> windows(StageContext context) {
+        if (!context.files().exists(Stage.OUTLINE, FILM_MAP)) {
             return List.of();
         }
-        String title = slug(work.work());
-        try (Stream<Path> files = Files.walk(films, 2)) {
-            return files.filter(Files::isRegularFile)
-                    .filter(f -> VIDEO_FILE.matcher(f.getFileName().toString()).matches())
-                    .filter(f -> slug(f.getFileName().toString()).contains(title))
-                    .filter(guard::safe)
-                    .map(f -> new MediaSvcClient.Trailer(f, "film-" + slug(f.getFileName().toString()),
-                            f.getFileName().toString(), work.work(), "", ffmpeg.probe(f).durationSec()))
-                    .toList();
+        Map<String, List<FilmMap.Range>> map = context.files().read(Stage.OUTLINE, FILM_MAP,
+                new TypeReference<Map<String, List<FilmMap.Range>>>() { });
+        return map.values().stream().flatMap(List::stream).sorted(Comparator.comparingDouble(FilmMap.Range::start))
+                .map(r -> new double[] {r.start(), r.end()}).toList();
+    }
+
+    /** Where each part of the story is in the owner's film: part id -> stretches. Written after the outline. */
+    public static final String FILM_MAP = "film_map.json";
+
+    /**
+     * What the footage of this film shows, one row per moment ("12: Truman on a beach at night..."), for the check
+     * after the outline. Builds the footage library the video will use anyway. Empty when the story is not about a
+     * screen work or nothing was found.
+     */
+    public List<String> described(StageContext context, String about) {
+        if (!enabled) {
+            return List.of();
+        }
+        try {
+            Work work = llm.json(context, Stage.ASSETS, "clip_work", Map.of("topic", context.run().topicTitle(),
+                    "narration", about), Work.class);
+            if (work.work() == null || work.work().isBlank() || work.queries() == null || work.queries().isEmpty()) {
+                return List.of();
+            }
+            Path dir = library.resolve(slug(work.work()));
+            List<Segment> segments = index.segments(sources(context, work, dir, false), dir, windows(context));
+            Map<Integer, CatalogEntry> moments = catalog(context, work, segments, dir);
+            Map<Integer, String> rows = new TreeMap<>();
+            for (Segment segment : usable(segments, moments)) {
+                CatalogEntry entry = moments.get(segment.moment());
+                if (entry != null && entry.scene() != null) {
+                    rows.putIfAbsent(segment.moment(), segment.moment() + ": " + entry.scene().replaceAll("\\s+", " "));
+                }
+            }
+            return new ArrayList<>(rows.values());
+        } catch (IOException | RuntimeException e) {
+            log.warn("Run {}: the footage could not be gathered for the check: {}", context.run().id(), e.getMessage());
+            return List.of();
         }
     }
 
@@ -1119,7 +1159,7 @@ public class FilmClipFinder {
         return work.work() + (work.year() == null ? "" : " (" + work.year() + ")");
     }
 
-    static String slug(String text) {
+    public static String slug(String text) {
         return text.replaceAll("[^A-Za-z0-9]+", "_").toLowerCase(Locale.ROOT);
     }
 

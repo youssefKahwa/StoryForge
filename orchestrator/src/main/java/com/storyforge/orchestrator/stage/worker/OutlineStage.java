@@ -41,6 +41,7 @@ public class OutlineStage implements StageWorker {
     private final VoiceCalibration calibration;
     private final MainVideoReader mainVideos;
     private final RunService runs;
+    private final ClipCoverage coverage;
 
     static final int MIN_SCENES = 5;
     static final int MAX_SCENES = 6;
@@ -55,7 +56,9 @@ public class OutlineStage implements StageWorker {
     static final double REPLAYED = 0.5;
 
     public OutlineStage(LlmRouter llm, FormatRegistry formats, JsonMapper json, StoryForgeProperties properties,
-                        VoiceCalibration calibration, MainVideoReader mainVideos, RunService runs) {
+                        VoiceCalibration calibration, MainVideoReader mainVideos, RunService runs,
+                        ClipCoverage coverage) {
+        this.coverage = coverage;
         this.mainVideos = mainVideos;
         this.runs = runs;
         this.llm = llm;
@@ -131,11 +134,14 @@ public class OutlineStage implements StageWorker {
         int runtime = runtime(draft, floor, ceiling);
         log.info("Run {}: the story takes {} min ({} beats; asked {} min, up to {})", context.run().id(),
                 minutes(runtime), draft.beats().size(), minutes(floor), minutes(ceiling));
-        context.files().write(Stage.OUTLINE, "outline.json", normalize(draft, runtime, wordsPerMinute));
+        Outline written = normalize(draft, runtime, wordsPerMinute);
+        context.files().write(Stage.OUTLINE, "outline.json", written);
         if (runtime != context.run().targetSeconds()) {
             // Every later stage re-reads the run: the script's budget, the trim, the time-fit and QA follow.
             runs.updateTargetSeconds(context.run().id(), runtime);
         }
+        // Before any script, voice or picture: too few parts that can show the film stop here.
+        coverage.check(context, written, brief.title());
     }
 
     /** The length the story asked for, kept between the owner's length and the ceiling; the floor when it gave none. */

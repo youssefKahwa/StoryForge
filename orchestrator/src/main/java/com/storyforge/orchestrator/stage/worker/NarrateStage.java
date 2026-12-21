@@ -59,9 +59,11 @@ public class NarrateStage implements StageWorker {
     private final FfmpegService ffmpeg;
     private final VoiceCalibration calibration;
     private final StoryForgeProperties.Narration narration;
+    private final FilmMoments filmMoments;
 
     public NarrateStage(TtsProvider tts, AlignmentProvider aligner, FfmpegService ffmpeg,
-                        VoiceCalibration calibration, StoryForgeProperties properties) {
+                        VoiceCalibration calibration, StoryForgeProperties properties, FilmMoments filmMoments) {
+        this.filmMoments = filmMoments;
         this.tts = tts;
         this.aligner = aligner;
         this.ffmpeg = ffmpeg;
@@ -81,7 +83,8 @@ public class NarrateStage implements StageWorker {
 
     @Override
     public void execute(StageContext context) {
-        List<Scene> scenes = context.files().read(Stage.CRITIQUE, "scenes.json", new TypeReference<List<Scene>>() { });
+        // Each film moment timed to its real lines, or dropped: the narrator's silence is exactly as long.
+        List<Scene> scenes = filmMoments.resolve(context, context.run().topicTitle());
         String requested = context.run().voice() != null ? context.run().voice() : tts.voice();
         // decided once: if the requested voice cannot be used now, the whole video uses the fallback, never a mix
         String voice = tts.resolveVoice(requested);

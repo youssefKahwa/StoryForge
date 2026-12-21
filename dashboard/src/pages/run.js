@@ -23,7 +23,7 @@ import useNotify from '../hooks/useNotify';
 import useRunFile from '../hooks/useRunFile';
 import useVideoActions from '../hooks/useVideoActions';
 import {
-  cancelRun, fetchRun, rerunStage, resumeRun, selectRunDetail, vetoRun,
+  cancelRun, fetchRun, goOnWithDrawings, rerunStage, resumeRun, selectRunDetail, vetoRun,
 } from '../store/runs/runsSlice';
 import { minutes, relativeTime } from '../utils/time';
 
@@ -184,6 +184,11 @@ const RunPage = ({ location }) => {
           {RESUMABLE.includes(run.status) && (
             <Button type="primary" icon={<PlayCircleOutlined />} onClick={() => dispatch(resumeRun({ id, onFail }))}>
               <FormattedMessage id="run.resume" />
+            </Button>
+          )}
+          {run.status === 'BLOCKED' && (run.statusReason || '').includes('Few film clips') && (
+            <Button onClick={() => dispatch(goOnWithDrawings({ id, onFail }))}>
+              <FormattedMessage id="run.drawings" />
             </Button>
           )}
           <Dropdown menu={more} trigger={['click']}>

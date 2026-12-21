@@ -90,7 +90,16 @@ public class RunController {
 
     @PostMapping("/{id}/resume")
     public RunDto resume(@PathVariable long id) {
+        stopped(id);
         runs.resume(id);
+        return queries.summary(id);
+    }
+
+    /** After "Few film clips": go on, with drawings where the film cannot be shown. */
+    @PostMapping("/{id}/drawings")
+    public RunDto goOnWithDrawings(@PathVariable long id) {
+        stopped(id);
+        runs.goOnWithDrawings(id);
         return queries.summary(id);
     }
 
@@ -105,7 +114,15 @@ public class RunController {
                         @RequestParam(defaultValue = "false") boolean fresh) {
         Stage target = Stage.fromFolder(stage)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown stage " + stage));
+        stopped(id);
         runs.rerunFrom(id, target, fresh);
         return queries.summary(id);
+    }
+
+    /** A cancelled run's step may still be finishing: starting it again now would remove files that step still uses. */
+    private void stopped(long id) {
+        if (worker.worksOn(id)) {
+            throw new IllegalStateException("Run " + id + " is still stopping its current step; try again in a moment");
+        }
     }
 }

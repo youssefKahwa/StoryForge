@@ -71,6 +71,21 @@ public class QaService {
         this.inspirations = inspirations;
     }
 
+    /**
+     * A black stretch inside the channel's own parts is meant: the silent eye fades through black, and the quiet end
+     * screen is the logo on black with room for YouTube's end links. Only black in the story itself is a fault.
+     */
+    static boolean inChannelParts(double[] segment, ChannelIdents.Timeline idents, double duration) {
+        if (idents == null) {
+            return false;
+        }
+        double slack = 0.1;
+        boolean inIntro = idents.introSeconds() > 0 && segment[0] >= idents.introAt() - slack
+                && segment[1] <= idents.introAt() + idents.introSeconds() + slack;
+        boolean inOutro = idents.outroSeconds() > 0 && segment[0] >= duration - idents.outroSeconds() - slack;
+        return inIntro || inOutro;
+    }
+
     public QaReport evaluate(RunInfo run, RunFiles files) {
         StoryForgeProperties.Qa qa = properties.qa();
         StoryForgeProperties.Video spec = properties.video();
@@ -102,7 +117,10 @@ public class QaService {
         checks.add(check("audio.true_peak", "technical", CRITICAL, loudness.truePeakDb() <= qa.truePeakMax(),
                 fmt(loudness.truePeakDb()) + " dBTP (max " + qa.truePeakMax() + ")"));
 
-        List<double[]> black = ffmpeg.detectBlack(video, BLACK_MIN_SECONDS);
+        ChannelIdents.Timeline idents = files.exists(Stage.ASSEMBLE, ChannelIdents.TIMELINE)
+                ? files.read(Stage.ASSEMBLE, ChannelIdents.TIMELINE, ChannelIdents.Timeline.class) : null;
+        List<double[]> black = ffmpeg.detectBlack(video, BLACK_MIN_SECONDS).stream()
+                .filter(segment -> !inChannelParts(segment, idents, info.durationSec())).toList();
         checks.add(check("video.black_frames", "technical", CRITICAL, black.isEmpty(),
                 black.isEmpty() ? "none" : black.size() + " black segment(s), first at " + fmt(black.get(0)[0]) + "s"));
         // A nearly black video (a broken grade or source): a warning, so the owner looks before publishing.
@@ -124,8 +142,6 @@ public class QaService {
         checks.add(check("captions.sync", "technical", WARNING, captionsOk,
                 edl.captions().size() + " caption(s)"));
 
-        ChannelIdents.Timeline idents = files.exists(Stage.ASSEMBLE, ChannelIdents.TIMELINE)
-                ? files.read(Stage.ASSEMBLE, ChannelIdents.TIMELINE, ChannelIdents.Timeline.class) : null;
         checks.addAll(durationChecks(info.durationSec(), idents == null ? 0 : idents.introSeconds()
                 + idents.outroSeconds(), run.targetSeconds(), qa.durationTolerance()));
 

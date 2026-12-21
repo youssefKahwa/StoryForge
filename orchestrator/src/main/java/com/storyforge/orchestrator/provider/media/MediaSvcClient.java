@@ -32,6 +32,34 @@ public class MediaSvcClient {
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(properties.mediaSvc().timeoutSeconds()));
         this.client = RestClient.builder().baseUrl(url).requestFactory(factory).build();
+        SimpleClientHttpRequestFactory slow = new SimpleClientHttpRequestFactory();
+        slow.setConnectTimeout(Duration.ofSeconds(5));
+        slow.setReadTimeout(LISTEN_TIMEOUT);
+        this.slowClient = RestClient.builder().baseUrl(url).requestFactory(slow).build();
+    }
+
+    /** Listening to a whole film on the CPU takes a while. */
+    private static final Duration LISTEN_TIMEOUT = Duration.ofHours(3);
+    private final RestClient slowClient;
+
+    /** What is said in a local video and when (Whisper, English), for a film without subtitles. */
+    public List<com.storyforge.orchestrator.provider.clips.FilmLines.Line> listen(Path video) {
+        if (!launcher.healthy()) {
+            launcher.ensureRunning();
+        }
+        JsonNode response;
+        try {
+            response = slowClient.post().uri("/listen").contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("path", video.toAbsolutePath().toString())).retrieve().body(JsonNode.class);
+        } catch (RestClientException e) {
+            throw new MediaException("media-svc /listen failed: " + e.getMessage(), e);
+        }
+        List<com.storyforge.orchestrator.provider.clips.FilmLines.Line> lines = new ArrayList<>();
+        for (JsonNode line : response == null ? List.<JsonNode>of() : response.path("lines")) {
+            lines.add(new com.storyforge.orchestrator.provider.clips.FilmLines.Line(line.path("start").asDouble(0),
+                    line.path("end").asDouble(0), line.path("text").asString("")));
+        }
+        return lines;
     }
 
     public double tts(List<Scene.Segment> segments, String voice, double speed, String lang, Path out) {
@@ -137,8 +165,14 @@ public class MediaSvcClient {
      * uploads) for one search, picture only. {@code skipIds}: videos already in the library.
      */
     public List<Trailer> footage(String query, String work, Path outDir, int maxVideos, List<String> skipIds) {
+        return footage(query, work, outDir, maxVideos, skipIds, false);
+    }
+
+    /** As {@link #footage(String, String, Path, int, List)}; {@code sound}: with the video's sound, for film moments. */
+    public List<Trailer> footage(String query, String work, Path outDir, int maxVideos, List<String> skipIds,
+                                 boolean sound) {
         JsonNode r = post("/footage", Map.of("query", query, "work", work, "max_videos", maxVideos,
-                "skip_ids", skipIds, "out_dir", outDir.toAbsolutePath().toString()));
+                "skip_ids", skipIds, "out_dir", outDir.toAbsolutePath().toString(), "audio", sound));
         List<Trailer> videos = new ArrayList<>();
         for (JsonNode v : r.path("videos")) {
             videos.add(new Trailer(Path.of(v.path("file").asString("")), v.path("video_id").asString(""),

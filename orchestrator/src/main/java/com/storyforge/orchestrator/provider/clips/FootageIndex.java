@@ -111,6 +111,8 @@ final class FootageIndex {
     static final double MAX_SEGMENT = 9;
     private static final int TILES_PER_PROMO = 200;
     private static final int TILES_PER_FILM = 220;
+    /** A film catalogued only where the story is: denser there, fewer in all. */
+    private static final int TILES_PER_MAPPED_FILM = 320;
     private static final int MAX_TILES = 1500;
 
     private final FfmpegService ffmpeg;
@@ -123,8 +125,19 @@ final class FootageIndex {
 
     /** Every usable scene cut of these sources, in source order; re-grouped only when the sources change. */
     List<Segment> segments(List<MediaSvcClient.Trailer> sources, Path dir) throws IOException {
+        return segments(sources, dir, List.of());
+    }
+
+    /**
+     * As {@link #segments(List, Path)}; {@code filmWindows}: the stretches of the owner's film our story tells (from the
+     * film map). A whole film is then catalogued only there; without them it is sampled from end to end.
+     */
+    List<Segment> segments(List<MediaSvcClient.Trailer> sources, Path dir, List<double[]> filmWindows)
+            throws IOException {
         Path file = dir.resolve("moments.json");
-        List<String> ids = sources.stream().map(MediaSvcClient.Trailer::videoId).toList();
+        String windows = windowsKey(filmWindows);
+        List<String> ids = sources.stream().map(s -> s.videoId().startsWith(FILM_PREFIX) && !windows.isEmpty()
+                ? s.videoId() + "@" + windows : s.videoId()).toList();
         if (Files.isRegularFile(file)) {
             try {
                 Stored stored = json.readValue(file.toFile(), Stored.class);
@@ -135,9 +148,24 @@ final class FootageIndex {
                 log.warn("Footage index {} unreadable, building it again: {}", file, e.getMessage());
             }
         }
-        Stored stored = build(sources, dir, ids);
+        Stored stored = build(sources, dir, ids, filmWindows);
         json.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), stored);
         return restore(stored, sources);
+    }
+
+    /** The windows in a few characters, so a new film map builds a new index. */
+    static String windowsKey(List<double[]> windows) {
+        if (windows.isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder();
+        windows.forEach(w -> text.append(Math.round(w[0])).append('-').append(Math.round(w[1])).append(';'));
+        return Integer.toHexString(text.toString().hashCode());
+    }
+
+    /** Whether a cut of a film lies in one of the stretches the story tells. */
+    static boolean inWindows(double start, double end, List<double[]> windows) {
+        return windows.stream().anyMatch(w -> start < w[1] && end > w[0]);
     }
 
     private static List<Segment> restore(Stored stored, List<MediaSvcClient.Trailer> sources) {
@@ -151,10 +179,11 @@ final class FootageIndex {
         return segments;
     }
 
-    private Stored build(List<MediaSvcClient.Trailer> sources, Path dir, List<String> ids) throws IOException {
+    private Stored build(List<MediaSvcClient.Trailer> sources, Path dir, List<String> ids,
+                         List<double[]> filmWindows) throws IOException {
         List<Candidate> candidates;
         try {
-            candidates = sources.parallelStream().map(source -> candidates(source, dir)).toList().stream()
+            candidates = sources.parallelStream().map(source -> candidates(source, dir, filmWindows)).toList().stream()
                     .flatMap(List::stream).limit(MAX_TILES).toList();
         } catch (UncheckedIOException e) {
             throw e.getCause();
@@ -202,9 +231,10 @@ final class FootageIndex {
         return resolution + Math.min(length, MAX_SEGMENT) * (watermarked ? 0.86 : 1) + Math.min(detail, 40) * 0.01;
     }
 
-    private List<Candidate> candidates(MediaSvcClient.Trailer source, Path dir) {
+    private List<Candidate> candidates(MediaSvcClient.Trailer source, Path dir, List<double[]> filmWindows) {
         try {
             boolean film = source.videoId().startsWith(FILM_PREFIX);
+            boolean mapped = film && !filmWindows.isEmpty();
             int fps = film ? FILM_FPS : PROMO_FPS;
             byte[] raw = frames(source, dir, fps);
             float[][] small = pooled(raw);
@@ -216,12 +246,13 @@ final class FootageIndex {
             for (int i = 0; i + 1 < cuts.size(); i++) {
                 double start = cuts.get(i);
                 double end = Math.min(cuts.get(i + 1), duration);
-                if (start >= head && end <= duration - tail && end - start >= MIN_SEGMENT
-                        && end - start <= MAX_SEGMENT) {
+                boolean inside = mapped ? inWindows(start, end, filmWindows)
+                        : start >= head && end <= duration - tail;
+                if (inside && end - start >= MIN_SEGMENT && end - start <= MAX_SEGMENT) {
                     ranges.add(new double[] {start, end});
                 }
             }
-            int limit = film ? TILES_PER_FILM : TILES_PER_PROMO;
+            int limit = mapped ? TILES_PER_MAPPED_FILM : film ? TILES_PER_FILM : TILES_PER_PROMO;
             double step = Math.max(1, ranges.size() / (double) limit);
             int width = ffmpeg.probe(source.file()).width();
             List<Candidate> out = new ArrayList<>();

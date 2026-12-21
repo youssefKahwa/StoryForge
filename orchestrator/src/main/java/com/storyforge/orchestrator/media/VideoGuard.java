@@ -61,7 +61,7 @@ public class VideoGuard {
     }
 
     /** Why this file must not be opened; empty when it is safe. */
-    synchronized Optional<String> problem(Path file) {
+    public synchronized Optional<String> problem(Path file) {
         try {
             String key = file.toAbsolutePath().normalize().toString();
             String state = Files.size(file) + " bytes, " + Files.getLastModifiedTime(file);
