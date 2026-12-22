@@ -33,9 +33,12 @@ public class RunService {
     private final StoryForgeProperties properties;
     private final PreferencesService preferences;
     private final String profile;
+    private final com.storyforge.orchestrator.stage.StageExecutionRepository executions;
 
     public RunService(RunRepository repository, SeedTopicService seedTopics, ArtifactStore artifacts,
-                      StoryForgeProperties properties, PreferencesService preferences, Environment environment) {
+                      StoryForgeProperties properties, PreferencesService preferences, Environment environment,
+                      com.storyforge.orchestrator.stage.StageExecutionRepository executions) {
+        this.executions = executions;
         this.preferences = preferences;
         this.repository = repository;
         this.seedTopics = seedTopics;
@@ -249,6 +252,14 @@ public class RunService {
             run.setStatus(RunStatus.QUEUED);
             run.setStatusReason("Recovered after restart");
             run.setUpdatedAt(Instant.now());
+            // The stage that was cut off is done with; the run starts it again as a new execution.
+            executions.findByRunIdOrderByIdAsc(run.getId()).stream()
+                    .filter(execution -> execution.getStatus() == com.storyforge.orchestrator.stage.StageStatus.RUNNING)
+                    .forEach(execution -> {
+                        execution.setStatus(com.storyforge.orchestrator.stage.StageStatus.FAILED);
+                        execution.setError("Stopped by a restart of the app or the computer");
+                        execution.setFinishedAt(Instant.now());
+                    });
         });
         return running.size();
     }

@@ -484,7 +484,7 @@ public class FilmClipFinder {
                 ? new LinkedHashSet<>(json.readValue(file.toFile(), new TypeReference<List<String>>() { }))
                 : new LinkedHashSet<>();
         List<String> queries = storyQueries(work.work(), searches, done);
-        if (queries.isEmpty()) {
+        if (queries.isEmpty() || !ownerCopies(work).isEmpty()) {
             return false;
         }
         Path sourcesFile = dir.resolve("sources.json");
@@ -885,11 +885,19 @@ public class FilmClipFinder {
 
     /**
      * The footage library of a work: reused when it is big enough, topped up from YouTube otherwise. {@code wider}
-     * searches again even so, for a video that needs more different footage than the library holds.
+     * searches again even so, for a video that needs more different footage than the library holds. With the owner's
+     * own copy of the film, that copy is the whole library: uploads are other channels' recaps with their narration
+     * burned in (run 65 lost 14 shots to those), and downloading and describing them costs time and Claude.
      */
     private List<MediaSvcClient.Trailer> sources(StageContext context, Work work, Path dir, boolean wider)
             throws IOException {
         Files.createDirectories(dir);
+        List<MediaSvcClient.Trailer> own = ownerCopies(work);
+        if (!own.isEmpty()) {
+            log.info("Footage library for {}: your copy of the film only ({} min)", work.work(),
+                    Math.round(seconds(own) / 60));
+            return own;
+        }
         Path index = dir.resolve("sources.json");
         List<MediaSvcClient.Trailer> known = known(index);
         double limit = wider ? LIBRARY_SECONDS * 2 : LIBRARY_SECONDS;
@@ -897,7 +905,7 @@ public class FilmClipFinder {
             search(work, dir, known, work.queries().stream().limit(MAX_QUERIES).toList(), limit);
             json.writerWithDefaultPrettyPrinter().writeValue(index.toFile(), known);
         }
-        List<MediaSvcClient.Trailer> all = new ArrayList<>(ownerCopies(work));
+        List<MediaSvcClient.Trailer> all = new ArrayList<>();
         known.stream().filter(video -> guard.safe(video.file())).forEach(all::add);
         log.info("Footage library for {}: {} video(s), {} min", work.work(), all.size(),
                 Math.round(all.stream().mapToDouble(MediaSvcClient.Trailer::durationSec).sum() / 60));

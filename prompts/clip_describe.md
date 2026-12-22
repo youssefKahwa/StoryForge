@@ -1,5 +1,5 @@
 ---
-version: 0.2.0
+version: 0.3.0
 tier: high
 ---
 ## system
@@ -22,5 +22,7 @@ For EVERY tile number on these sheets, write one line an editor can search, in t
 Example: "The parking lot fight: a man in a red leather jacket punches the narrator outside a bar at night, wide shot,
 tense".
 Mark text=true when the tile shows titles, logos, credits, rating cards, release dates, a channel's end screen with
-thumbnails, or is mostly black.
+thumbnails, subtitles or other written words in any language burned into the picture, or is mostly black.
+Inside a line, quote spoken words with single quotes ('the boss up here line'), never double quotes: the answer must be
+valid JSON.
 Return {"tiles": [{"tile": 1, "scene": "...", "text": false}]}
