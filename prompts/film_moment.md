@@ -1,5 +1,5 @@
 ---
-version: 0.1.0
+version: 0.1.1
 tier: high
 ---
 ## system
@@ -22,5 +22,5 @@ viewer hears those words whole and nothing from the next line. Keep it to the mo
 nine seconds. When the moment is a cry or a few words, give just that line.
 If these lines do not hold this moment (other words, another scene), say so: start and end null. Never give a near miss.
 
-Reply:
+Reply with one JSON object, not a list:
 {"start": <seconds or null>, "end": <seconds or null>}

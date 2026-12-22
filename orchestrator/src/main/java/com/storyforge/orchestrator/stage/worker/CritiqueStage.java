@@ -91,9 +91,10 @@ public class CritiqueStage implements StageWorker {
         String voice = context.run().voice() != null ? context.run().voice() : properties.narration().voice();
         int wordsPerMinute = calibration.wordsPerMinute(voice);
         int preview = properties.defaults().preview();
-        // A preview shortens the run after this stage, so when it runs again the outline knows the script's length.
-        int plannedSeconds = preview > 0 && outline.totalSeconds() > 0 ? outline.totalSeconds()
-                : context.run().targetSeconds();
+        // The outline knows the story's length. A preview shortens the run's target after this stage, so the run's own
+        // target is only used without an outline length: the full video made after a preview (run 65) was otherwise
+        // trimmed from 2172 to 453 words, to the preview's three minutes.
+        int plannedSeconds = outline.totalSeconds() > 0 ? outline.totalSeconds() : context.run().targetSeconds();
         int floor = context.run().requestedSeconds();
         int targetSeconds = lengthTarget(estimatedSeconds(SfmParser.parse(markup), wordsPerMinute), floor,
                 plannedSeconds);
