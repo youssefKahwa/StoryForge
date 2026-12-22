@@ -49,8 +49,12 @@ public class FilmMap {
     public record Found(Double start, Double end) {
     }
 
-    /** A part's stretch is never longer than this: one scene of a film, not an act. */
-    static final double MAX_RANGE = 8 * 60;
+    /**
+     * A part's stretch is never longer than this: one part of the story, not the whole film. Eight minutes cut run 65's
+     * parts short (Ben's "boss up here" line fell just after its stretch), and the moments described per film are capped
+     * anyway (FootageIndex), so a longer stretch costs no more Claude.
+     */
+    static final double MAX_RANGE = 15 * 60;
     /** Around a part's stretch, the lines searched for its film moment. */
     static final double MOMENT_MARGIN = 90;
     /** A film moment is a line or two: anything outside this is a wrong answer. */

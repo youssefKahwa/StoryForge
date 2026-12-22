@@ -112,7 +112,7 @@ final class FootageIndex {
     private static final int TILES_PER_PROMO = 200;
     private static final int TILES_PER_FILM = 220;
     /** A film catalogued only where the story is: denser there, fewer in all. */
-    private static final int TILES_PER_MAPPED_FILM = 320;
+    private static final int TILES_PER_MAPPED_FILM = 480;
     private static final int MAX_TILES = 1500;
 
     private final FfmpegService ffmpeg;
