@@ -11,6 +11,7 @@ import { FormattedMessage, useIntl } from 'react-intl';
 import { useDispatch, useSelector } from 'react-redux';
 import ApiRoutes from '../api/ApiRoutes';
 import AppLayout from '../components/AppLayout';
+import FilmStart from '../components/FilmStart';
 import PageHeader from '../components/PageHeader';
 import QuickStartCard from '../components/QuickStartCard';
 import usePolling from '../hooks/usePolling';
@@ -283,6 +284,14 @@ const NewVideoPage = ({ location }) => {
   return (
     <AppLayout location={location} title={intl.formatMessage({ id: 'nav.new' })}>
       <PageHeader title={intl.formatMessage({ id: 'wizard.title' })} subtitle={intl.formatMessage({ id: 'new.subtitle' })} />
+      <FilmStart />
+      <Collapse
+        className="sf-tabs sf-more"
+        items={[{
+          key: 'more',
+          label: <strong><FormattedMessage id="start.more" /></strong>,
+          children: (
+            <>
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         {[
           { key: 'links', icon: <YoutubeOutlined /> },
@@ -325,6 +334,10 @@ const NewVideoPage = ({ location }) => {
                   )}
                 </Space>
               )}
+            </>
+          ),
+        }]}
+      />
             </>
           ),
         }]}

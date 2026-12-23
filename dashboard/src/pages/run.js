@@ -1,11 +1,12 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Link, navigate } from 'gatsby';
 import {
   Alert, App, Button, Checkbox, Col, Dropdown, Empty, List, Modal, Row, Select, Space, Spin, Statistic, Tabs, Tag,
   Typography,
 } from 'antd';
 import {
-  ArrowLeftOutlined, DownloadOutlined, MoreOutlined, PlayCircleOutlined, RedoOutlined, StopOutlined,
+  ArrowLeftOutlined, CheckOutlined, DownloadOutlined, EditOutlined, MoreOutlined, PlayCircleOutlined, RedoOutlined,
+  StopOutlined,
 } from '@ant-design/icons';
 import { FormattedMessage, useIntl } from 'react-intl';
 import { useDispatch, useSelector } from 'react-redux';
@@ -79,13 +80,15 @@ const RunPage = ({ location }) => {
   const dispatch = useDispatch();
   const notify = useNotify();
   const { modal } = App.useApp();
-  const { items: videoItems } = useVideoActions();
+  const { items: videoItems, move } = useVideoActions();
   const id = Number(new URLSearchParams(location.search).get('id'));
   const stored = useSelector(selectRunDetail);
   const detail = stored && stored.run.id === id ? stored : null;
   const [rerunOpen, setRerunOpen] = useState(false);
   const [rerunTarget, setRerunTarget] = useState(null);
   const [fresh, setFresh] = useState(false);
+  const [tab, setTab] = useState(null);
+  const tabsRef = useRef(null);
 
   const refresh = useCallback(() => {
     if (id) {
@@ -234,12 +237,38 @@ const RunPage = ({ location }) => {
           <Col xs={24} xl={9}>
             <PublishPanel run={run} pkg={pkg} thumbnail={thumbnail} />
           </Col>
+          {!active && (
+            <Col xs={24}>
+              <Space wrap className="sf-verdict">
+                {run.shelf === 'TO_PUBLISH' ? (
+                  <Tag color="green" icon={<CheckOutlined />}><FormattedMessage id="run.okDone" /></Tag>
+                ) : (
+                  <Button type="primary" size="large" icon={<CheckOutlined />} onClick={() => move([run], 'TO_PUBLISH', refresh)}>
+                    <FormattedMessage id="run.ok" />
+                  </Button>
+                )}
+                <Button
+                  size="large"
+                  icon={<EditOutlined />}
+                  onClick={() => {
+                    setTab('revise');
+                    if (tabsRef.current) tabsRef.current.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                >
+                  <FormattedMessage id="run.change" />
+                </Button>
+                <Typography.Text type="secondary"><FormattedMessage id="run.okHelp" /></Typography.Text>
+              </Space>
+            </Col>
+          )}
         </Row>
       )}
 
+      <div ref={tabsRef} />
       <Tabs
         className="sf-tabs"
-        defaultActiveKey={kit ? 'kit' : (videoUrl ? 'revise' : 'script')}
+        activeKey={tab || (kit ? 'kit' : (videoUrl ? 'revise' : 'script'))}
+        onChange={setTab}
         items={[
           { key: 'kit', label: intl.formatMessage({ id: 'run.tab.kit' }), children: <PublishKitView kit={kit} runId={run.id} /> },
           { key: 'growth', label: intl.formatMessage({ id: 'run.tab.growth' }), children: <GrowthView growth={growth} /> },

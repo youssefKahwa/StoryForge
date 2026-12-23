@@ -833,3 +833,47 @@ body {
   background: rgba(0, 0, 0, 0.6);
   border-radius: 4px;
 }
+
+/* ---------------------------------------------------------------- new video: film, question, file */
+.sf-step-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--sf-accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sf-question h3 {
+  font-size: 16px;
+  line-height: 1.35;
+}
+
+.sf-question p {
+  margin: 0 0 8px;
+}
+
+.sf-question .sf-question-why {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+.sf-hint {
+  margin: 10px 0 0;
+}
+
+.sf-gap {
+  margin-bottom: 12px;
+}
+
+.sf-gap-top {
+  margin-top: 12px;
+}
+.sf-verdict {
+  margin-top: 4px;
+}

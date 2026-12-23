@@ -10,7 +10,6 @@ import {
 } from '../store/settings/settingsSlice';
 import { fetchVoices, selectVoices } from '../store/wizard/wizardSlice';
 
-const FORMATS = ['FILM_QUESTION'];
 const VOLUMES = ['off', 'low', 'normal', 'high'];
 const DAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 const ZONES = ['America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Africa/Casablanca',
@@ -55,12 +54,7 @@ const PreferencesCard = () => {
             </Col>
             <Col xs={12} md={8}>
               <Form.Item name="defaultMinutes" label={t('prefs.minutes')}>
-                <InputNumber min={8} max={30} step={1} className="full-width" />
-              </Form.Item>
-            </Col>
-            <Col xs={12} md={8}>
-              <Form.Item name="defaultFormat" label={t('prefs.format')}>
-                <Select options={FORMATS.map((f) => ({ value: f, label: t(`format.${f}`) }))} />
+                <InputNumber min={10} max={15} step={1} className="full-width" />
               </Form.Item>
             </Col>
             <Col xs={12} md={6}>
@@ -102,16 +96,6 @@ const PreferencesCard = () => {
             <Col xs={12} md={6}>
               <Form.Item name="publishZone" label={t('prefs.publishZone')} tooltip={t('prefs.publishZoneHelp')}>
                 <Select showSearch options={[...new Set([preferences.publishZone, ...ZONES])].map((z) => ({ value: z, label: z }))} />
-              </Form.Item>
-            </Col>
-            <Col xs={12} md={6}>
-              <Form.Item name="hostMascot" label={t('prefs.host')} valuePropName="checked" tooltip={t('prefs.hostHelp')}>
-                <Switch />
-              </Form.Item>
-            </Col>
-            <Col xs={12} md={6}>
-              <Form.Item name="maskedHost" label={t('prefs.maskedHost')} valuePropName="checked" tooltip={t('prefs.maskedHostHelp')}>
-                <Switch />
               </Form.Item>
             </Col>
             <Col xs={12} md={6}>
