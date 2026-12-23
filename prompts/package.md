@@ -1,5 +1,5 @@
 ---
-version: 0.9.0
+version: 0.10.0
 tier: fast
 ---
 ## system
@@ -9,6 +9,7 @@ name (film, person, place) in the first half. Never essay or school titles ("X E
 Reply with one JSON object only.
 
 ## user
+Film: {{film}} (this exact film and year; never confuse it with a remake or another film of the same name)
 Topic: {{topic}}
 Angle: {{angle}}
 Opening line: {{hook}}
@@ -33,7 +34,7 @@ Using the searches and the competition (when given):
   from other topics with the same name. Tags barely move views; never stuff them.
 
 Every title must be confirmed by the opening line above: the viewer who clicks hears the promise kept in the first
-sentence, or leaves. The main name sits in the first 40 characters (the mobile feed cuts the rest). A number, a name
+sentence, or leaves. In the other titles, the main name sits in the first 40 characters (the mobile feed cuts the rest). A number, a name
 or a date beats an adjective. At most 2 words in capitals.
 
 Return:
@@ -44,13 +45,15 @@ Return:
  "thumbnailText": "<= 3 words",
  "hashtags": ["#Three", "#Relevant", "#Hashtags"],
  "communityPost": "a 2-3 sentence YouTube community post teasing the video with a question, no spoilers",
- "shortTitles": ["3 punchy titles (<= 50 characters) for vertical Shorts cut from the cold open, the twist
-                  and the climax"],
+ "shortTitles": ["3 punchy titles (<= 50 characters) for vertical Shorts: the big question, the strongest
+                  scene, one clever detail"],
  "thumbnails": [{"text": "<= 3 punchy words, different from the title", "scene": "one paintable scene with a single
                  dramatic focal subject, no real people's faces, no text"}]}
 Give exactly 3 thumbnail concepts, each with a different emotional hook (mystery, danger, revelation).
 
-Titles: mix these proven shapes, each title a different shape, all honest about what the video shows:
+The channel's shape comes first: at least 5 of the 10 titles are the video's big question, then ' | ', then the film
+("Would You Leave a Perfect Life? | The Truman Show"). The question is the viewer's own life, at most 40 characters,
+and never gives the film's answer. The other titles mix these proven shapes, each a different shape, all honest:
 - the life question: "How Chasing Perfect Can Destroy You | Whiplash" (the viewer's life, then the film)
 - the hidden detail: "The Detail Everyone Missed in Fight Club"
 - the reversal: "Fight Club Is Not About Fighting"
@@ -58,9 +61,10 @@ Titles: mix these proven shapes, each title a different shape, all honest about 
 - the stakes: "The Night 3 Lighthouse Keepers Vanished"
 - the personal take: "I Watched Fight Club 10 Times. This Changed Everything"
 - the plain hook: "The Flannan Isles Mystery" (only when the name alone is famous)
-No colons in more than 2 titles, no "Explained" in more than 1, no question marks in more than 3.
+No colons in more than 2 titles, no "Explained" in more than 1; question marks only in the channel-shape titles and at
+most 1 other.
 No title, hookLine, thumbnail text, community post or Short title reveals or hints at the twist or the ending: the
 video keeps it for its moment, and a spoiled viewer has no reason to stay.
 thumbnailText and thumbnail texts: 2-3 words that add tension the title does not say (never repeat the title):
-"Look Closer" pairs with "The Detail Everyone Missed in Fight Club". Thumbnail scenes: one big, bright,
-readable subject with strong contrast, readable at phone size; no dark, busy or low-contrast scenes.
+"Look Closer" pairs with "The Detail Everyone Missed in Fight Club". Thumbnail scenes are drawn in the channel's comic style (black, white and blue): one big, readable subject with
+strong contrast, readable at phone size; no busy or low-contrast scenes.

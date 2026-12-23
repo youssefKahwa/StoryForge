@@ -24,6 +24,22 @@ class TitleScorerTest {
     }
 
     @Test
+    void theChannelsQuestionThenFilmShapeScoresHigher() {
+        java.util.Set<String> film = java.util.Set.of("truman", "show");
+        assertThat(TitleScorer.channelShape("Would You Leave a Perfect Life? | The Truman Show", film)).isTrue();
+        // The film before the bar, a question too long for the feed, or no film after the bar: not the shape.
+        assertThat(TitleScorer.channelShape("The Truman Show | Would You Leave?", film)).isFalse();
+        assertThat(TitleScorer.channelShape("Would You Leave Everything You Have Ever Known? | The Truman Show", film))
+                .isFalse();
+        assertThat(TitleScorer.channelShape("Would You Leave? | Tonight", film)).isFalse();
+
+        List<ScoredTitle> top = TitleScorer.top(List.of("The Ending of The Truman Show",
+                "Would You Leave a Perfect Life? | The Truman Show"), "The Truman Show", 2);
+        assertThat(top.get(0).title()).isEqualTo("Would You Leave a Perfect Life? | The Truman Show");
+        assertThat(top.get(0).reasons()).contains("the channel's shape: question | film");
+    }
+
+    @Test
     void formatsChapterTimestamps() {
         assertThat(DescriptionBuilder.timestamp(0)).isEqualTo("0:00");
         assertThat(DescriptionBuilder.timestamp(75.9)).isEqualTo("1:15");

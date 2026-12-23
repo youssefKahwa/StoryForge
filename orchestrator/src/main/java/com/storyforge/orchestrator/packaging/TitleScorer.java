@@ -45,7 +45,8 @@ public final class TitleScorer {
                 .filter(title -> title != null && !title.isBlank())
                 .map(String::strip)
                 .distinct()
-                .map(title -> withOpening(withSearches(score(title, keywords), keywords, searches), opening))
+                .map(title -> withShape(withOpening(withSearches(score(title, keywords), keywords, searches), opening),
+                        keywords))
                 .sorted(Comparator.comparingDouble(ScoredTitle::score).reversed())
                 .limit(limit)
                 .toList();
@@ -71,6 +72,28 @@ public final class TitleScorer {
         List<String> reasons = new ArrayList<>(scored.reasons());
         reasons.add("the opening confirms it");
         return new ScoredTitle(scored.title(), Math.round((scored.score() + 1) * 10) / 10.0, reasons);
+    }
+
+    /**
+     * The channel's own title shape: the big question (at most 40 characters, so the feed shows all of it), then " | ",
+     * then the film.
+     */
+    static boolean channelShape(String title, Set<String> keywords) {
+        int bar = title.indexOf(" | ");
+        if (bar <= 0 || bar > MOBILE_LENGTH || title.indexOf(" | ", bar + 3) >= 0) {
+            return false;
+        }
+        String film = title.substring(bar + 3);
+        return !film.isBlank() && keywordAt(film, keywords) >= 0 && keywordAt(title.substring(0, bar), keywords) < 0;
+    }
+
+    private static ScoredTitle withShape(ScoredTitle scored, Set<String> keywords) {
+        if (!channelShape(scored.title(), keywords)) {
+            return scored;
+        }
+        List<String> reasons = new ArrayList<>(scored.reasons());
+        reasons.add("the channel's shape: question | film");
+        return new ScoredTitle(scored.title(), Math.round((scored.score() + 2) * 10) / 10.0, reasons);
     }
 
     /** Where the topic's first keyword starts in the title, or -1. */

@@ -67,13 +67,15 @@ public class PackageStage implements StageWorker {
     private final StoryForgeProperties.Shorts shortsConfig;
     private final PreferencesService preferences;
     private final GrowthResearch growth;
+    private final com.storyforge.orchestrator.packaging.ShortMaker shortMaker;
 
     public static final String GROWTH = "growth.json";
 
     public PackageStage(LlmRouter llm, JsonMapper json, ImageProvider images, RenderProvider renderer,
                         FormatRegistry formats, StoryForgeProperties properties, PreferencesService preferences,
-                        GrowthResearch growth) {
+                        GrowthResearch growth, com.storyforge.orchestrator.packaging.ShortMaker shortMaker) {
         this.growth = growth;
+        this.shortMaker = shortMaker;
         this.shortsConfig = properties.shorts();
         this.preferences = preferences;
         this.llm = llm;
@@ -125,6 +127,12 @@ public class PackageStage implements StageWorker {
             return List.of();
         }
         var files = context.files();
+        if (files.exists(Stage.OUTLINE, "outline.json")
+                && files.read(Stage.OUTLINE, "outline.json", com.storyforge.orchestrator.model.Outline.class)
+                        .asksAQuestion()) {
+            // A film-question video: Shorts with their own script (the question, a scene, one detail).
+            return shortMaker.make(context, renderer, prefs.shortsCount(), context.run().topicTitle(), longTitle);
+        }
         List<Scene> scenes = files.read(Stage.CRITIQUE, "scenes.json", new TypeReference<List<Scene>>() { });
         Alignment alignment = files.read(Stage.ALIGN, "alignment.json", Alignment.class);
         String audio = files.relative(files.path(Stage.AUDIO_MIX, AudioMixStage.MIX));
@@ -253,6 +261,7 @@ public class PackageStage implements StageWorker {
         GrowthResearch.Research research = growth.research(GrowthResearch.name(ideas, brief.title()));
         PackageDraft draft = llm.json(context, stage(), "package", Map.of(
                 "topic", brief.title(),
+                "film", context.run().topicTitle() == null ? brief.title() : context.run().topicTitle(),
                 "angle", brief.angle(),
                 "hook", scenes.get(0).narration(),
                 "chapters", json.writeValueAsString(edl.chapters().stream().map(Edl.EdlChapter::title).toList()),
